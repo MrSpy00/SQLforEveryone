@@ -1,0 +1,342 @@
+package com.aegissoft.sqlforeveryone.engine
+
+import android.content.ContentValues
+import java.util.Locale
+import kotlin.math.roundToInt
+import kotlin.random.Random
+
+enum class GeneratorDomain(
+    val displayName: String,
+    val defaultTablePrefix: String,
+    val description: String
+) {
+    UNIVERSITE("Üniversite", "akademi_tablo", "Öğrenci, not, kredi ve bölüm kayıtları"),
+    E_TICARET("E-Ticaret", "magaza_urunler", "Fiyat, stok, puan, ürün ve kategori verileri"),
+    KUTUPHANE("Kütüphane", "kutuphane_arsiv", "Sayfa, baskı yılı, kitap, yazar ve raf kayıtları"),
+    SAGLIK("Sağlık", "klinik_kayitlar", "Yaş, nabız, tansiyon, hasta ve poliklinik verileri"),
+    KURUMSAL("Kurumsal İK", "personel_tablo", "Maaş, kıdem, performans, çalışan ve departmanlar"),
+    OZEL("Özel Şema", "ozel_veritabani", "Genel amaçlı sayısal ve metinsel sütun şeması")
+}
+
+enum class SqlColumnType(val sqlName: String, val isNumeric: Boolean) {
+    INTEGER("INTEGER", true),
+    REAL("REAL", true),
+    TEXT("TEXT", false)
+}
+
+data class GeneratedColumnSpec(
+    val name: String,
+    val type: SqlColumnType
+)
+
+data class AutoDbGenerationConfig(
+    val tableName: String,
+    val numericColumnCount: Int,
+    val textColumnCount: Int,
+    val rowCount: Int,
+    val domain: GeneratorDomain,
+    val columns: List<GeneratedColumnSpec>,
+    val replaceExisting: Boolean = true
+)
+
+data class GeneratedDatabaseResult(
+    val tableName: String,
+    val domain: GeneratorDomain,
+    val numericCount: Int,
+    val textCount: Int,
+    val rowCount: Int,
+    val columns: List<GeneratedColumnSpec>,
+    val createTableSql: String,
+    val sampleInsertSql: String,
+    val previewHeaders: List<String>,
+    val previewRows: List<List<String>>,
+    val executionTimeMs: Long
+)
+
+/**
+ * Automatic SQLite database & realistic Turkish sample data generator.
+ *
+ * Accepts exact numeric and text column counts, synthesizes a valid normalized SQLite table
+ * schema with an auto-incrementing `id` primary key, populates it using parameterized
+ * `ContentValues` inside an atomic SQLite transaction, and returns formatted DDL/DML + live rows.
+ */
+class AutoDatabaseGenerator(private val sandboxEngine: SqlSandboxEngine) {
+
+    private data class NumericTemplate(
+        val columnName: String,
+        val type: SqlColumnType,
+        val min: Double,
+        val max: Double,
+        val decimals: Int = 0
+    )
+
+    private data class TextTemplate(
+        val columnName: String,
+        val values: List<String>
+    )
+
+    fun buildDefaultColumns(
+        domain: GeneratorDomain,
+        numericCount: Int,
+        textCount: Int
+    ): List<GeneratedColumnSpec> {
+        val safeNum = numericCount.coerceIn(0, 15)
+        val safeText = textCount.coerceIn(0, 15)
+        val numericTemplates = numericTemplatesFor(domain)
+        val textTemplates = textTemplatesFor(domain)
+        val specs = mutableListOf<GeneratedColumnSpec>()
+
+        for (i in 0 until safeNum) {
+            val tpl = numericTemplates.getOrNull(i)
+            val name = tpl?.columnName ?: "sayisal_alan_${i + 1}"
+            val type = tpl?.type ?: if (i % 3 == 1) SqlColumnType.REAL else SqlColumnType.INTEGER
+            specs.add(GeneratedColumnSpec(name = name, type = type))
+        }
+        for (i in 0 until safeText) {
+            val tpl = textTemplates.getOrNull(i)
+            val name = tpl?.columnName ?: "metin_alan_${i + 1}"
+            specs.add(GeneratedColumnSpec(name = name, type = SqlColumnType.TEXT))
+        }
+        return specs
+    }
+
+    fun validateConfig(config: AutoDbGenerationConfig): String? {
+        val tableError = SqlSecurityGuard.validateIdentifier(config.tableName)
+        if (tableError != null) return "Tablo adı geçersiz: $tableError"
+        if (config.tableName.lowercase(Locale.US) in SqlSandboxEngine.BUILT_IN_TABLES) {
+            return "'${config.tableName}' yerleşik eğitim tablosudur. Farklı bir tablo adı belirleyin."
+        }
+        if (config.numericColumnCount + config.textColumnCount < 1) {
+            return "En az 1 sayısal veya metinsel alan seçmelisiniz."
+        }
+        if (config.columns.isEmpty()) {
+            return "Sütun tanımları boş olamaz."
+        }
+        if (config.rowCount !in 1..200) {
+            return "Örnek satır adedi 1 ile 200 arasında olmalıdır."
+        }
+        val seen = mutableSetOf("id")
+        for (col in config.columns) {
+            val err = SqlSecurityGuard.validateIdentifier(col.name)
+            if (err != null) return "Sütun '${col.name}' geçersiz: $err"
+            val lower = col.name.lowercase(Locale.US)
+            if (!seen.add(lower)) {
+                return "Yinelenen sütun adı tespit edildi: '${col.name}' (id sütunu otomatik eklenir)."
+            }
+        }
+        return null
+    }
+
+    suspend fun generateDatabase(config: AutoDbGenerationConfig): Result<GeneratedDatabaseResult> {
+        val validationError = validateConfig(config)
+        if (validationError != null) {
+            return Result.failure(IllegalArgumentException(validationError))
+        }
+
+        val createSql = buildCreateTableSql(config.tableName, config.columns)
+        val numericTemplates = numericTemplatesFor(config.domain)
+        val textTemplates = textTemplatesFor(config.domain)
+        val rng = Random(System.currentTimeMillis())
+
+        val contentValuesList = mutableListOf<ContentValues>()
+        val sampleInsertLines = mutableListOf<String>()
+
+        var numericIdx = 0
+        var textIdx = 0
+        val columnTemplateIndex = config.columns.map { spec ->
+            if (spec.type.isNumeric) numericIdx++ else textIdx++
+        }
+
+        for (rowIdx in 0 until config.rowCount) {
+            val cv = ContentValues()
+            val literalValues = mutableListOf<String>()
+
+            config.columns.forEachIndexed { colIndex, spec ->
+                val groupIdx = columnTemplateIndex[colIndex]
+                if (spec.type == SqlColumnType.INTEGER) {
+                    val tpl = numericTemplates.getOrNull(groupIdx)
+                    val min = tpl?.min?.toInt() ?: 10
+                    val max = tpl?.max?.toInt() ?: 1000
+                    val value = rng.nextInt(min, (max + 1).coerceAtLeast(min + 1))
+                    cv.put(spec.name, value)
+                    literalValues.add(value.toString())
+                } else if (spec.type == SqlColumnType.REAL) {
+                    val tpl = numericTemplates.getOrNull(groupIdx)
+                    val min = tpl?.min ?: 1.0
+                    val max = tpl?.max ?: 500.0
+                    val raw = min + rng.nextDouble() * (max - min)
+                    val rounded = (raw * 100.0).roundToInt() / 100.0
+                    cv.put(spec.name, rounded)
+                    literalValues.add(String.format(Locale.US, "%.2f", rounded))
+                } else {
+                    val tpl = textTemplates.getOrNull(groupIdx)
+                    val value = if (tpl != null) {
+                        val base = tpl.values[(rowIdx + rng.nextInt(tpl.values.size)) % tpl.values.size]
+                        if (config.rowCount > tpl.values.size && groupIdx == 0) "$base #${rowIdx + 1}" else base
+                    } else {
+                        "Kayıt_${groupIdx + 1}_${rowIdx + 1}"
+                    }
+                    cv.put(spec.name, value)
+                    val escaped = value.replace("'", "''")
+                    literalValues.add("'$escaped'")
+                }
+            }
+            contentValuesList.add(cv)
+
+            if (rowIdx < 5) {
+                val colNames = config.columns.joinToString(", ") { it.name }
+                val vals = literalValues.joinToString(", ")
+                sampleInsertLines.add("INSERT INTO ${config.tableName} ($colNames)\nVALUES ($vals);")
+            }
+        }
+
+        if (config.rowCount > 5) {
+            sampleInsertLines.add("-- ... ve ${config.rowCount - 5} adet ek örnek kayıt daha otomatik olarak eklendi.")
+        }
+
+        return runCatching {
+            val elapsedMs = sandboxEngine.createAndPopulateTable(
+                createTableSql = createSql,
+                tableName = config.tableName,
+                rows = contentValuesList,
+                replaceExisting = config.replaceExisting
+            )
+
+            val previewResult = sandboxEngine.previewTable(config.tableName, limit = 50)
+            val (headers, previewRows) = when (previewResult) {
+                is SqlExecutionResult.QueryResult -> previewResult.columns to previewResult.rows
+                else -> (listOf("id") + config.columns.map { it.name }) to emptyList()
+            }
+
+            GeneratedDatabaseResult(
+                tableName = config.tableName,
+                domain = config.domain,
+                numericCount = config.columns.count { it.type.isNumeric },
+                textCount = config.columns.count { !it.type.isNumeric },
+                rowCount = config.rowCount,
+                columns = config.columns,
+                createTableSql = createSql,
+                sampleInsertSql = sampleInsertLines.joinToString("\n\n"),
+                previewHeaders = headers,
+                previewRows = previewRows,
+                executionTimeMs = elapsedMs
+            )
+        }
+    }
+
+    fun buildCreateTableSql(tableName: String, columns: List<GeneratedColumnSpec>): String {
+        val defs = buildList {
+            add("    id INTEGER PRIMARY KEY AUTOINCREMENT")
+            columns.forEach { col ->
+                add("    ${col.name} ${col.type.sqlName} NOT NULL")
+            }
+        }
+        return "CREATE TABLE $tableName (\n${defs.joinToString(",\n")}\n);"
+    }
+
+    private fun numericTemplatesFor(domain: GeneratorDomain): List<NumericTemplate> = when (domain) {
+        GeneratorDomain.UNIVERSITE -> listOf(
+            NumericTemplate("ogrenci_no", SqlColumnType.INTEGER, 251900001.0, 251999999.0),
+            NumericTemplate("not_ortalamasi", SqlColumnType.REAL, 2.00, 4.00, 2),
+            NumericTemplate("sinif", SqlColumnType.INTEGER, 1.0, 4.0),
+            NumericTemplate("kredi_toplami", SqlColumnType.INTEGER, 24.0, 180.0),
+            NumericTemplate("vize_notu", SqlColumnType.INTEGER, 45.0, 100.0),
+            NumericTemplate("final_notu", SqlColumnType.INTEGER, 50.0, 100.0),
+            NumericTemplate("devamsizlik", SqlColumnType.INTEGER, 0.0, 8.0),
+            NumericTemplate("kayit_yili", SqlColumnType.INTEGER, 2021.0, 2026.0)
+        )
+        GeneratorDomain.E_TICARET -> listOf(
+            NumericTemplate("fiyat_tl", SqlColumnType.REAL, 149.90, 24990.00, 2),
+            NumericTemplate("stok_adedi", SqlColumnType.INTEGER, 5.0, 450.0),
+            NumericTemplate("degerlendirme", SqlColumnType.REAL, 3.40, 5.00, 2),
+            NumericTemplate("indirim_orani", SqlColumnType.INTEGER, 0.0, 40.0),
+            NumericTemplate("satis_adedi", SqlColumnType.INTEGER, 12.0, 1800.0),
+            NumericTemplate("garanti_ay", SqlColumnType.INTEGER, 12.0, 36.0),
+            NumericTemplate("agirlik_gram", SqlColumnType.INTEGER, 120.0, 4800.0),
+            NumericTemplate("kargo_suresi", SqlColumnType.INTEGER, 1.0, 5.0)
+        )
+        GeneratorDomain.KUTUPHANE -> listOf(
+            NumericTemplate("sayfa_sayisi", SqlColumnType.INTEGER, 110.0, 920.0),
+            NumericTemplate("basim_yili", SqlColumnType.INTEGER, 1985.0, 2026.0),
+            NumericTemplate("raf_no", SqlColumnType.INTEGER, 1.0, 45.0),
+            NumericTemplate("kopya_adedi", SqlColumnType.INTEGER, 1.0, 14.0),
+            NumericTemplate("odunc_sayisi", SqlColumnType.INTEGER, 0.0, 220.0),
+            NumericTemplate("okur_puani", SqlColumnType.REAL, 3.20, 5.00, 2),
+            NumericTemplate("baski_no", SqlColumnType.INTEGER, 1.0, 18.0)
+        )
+        GeneratorDomain.SAGLIK -> listOf(
+            NumericTemplate("hasta_yasi", SqlColumnType.INTEGER, 18.0, 78.0),
+            NumericTemplate("nabiz", SqlColumnType.INTEGER, 58.0, 102.0),
+            NumericTemplate("vucut_isisi", SqlColumnType.REAL, 36.10, 38.40, 2),
+            NumericTemplate("sistolik_basinc", SqlColumnType.INTEGER, 105.0, 145.0),
+            NumericTemplate("diyastolik_basinc", SqlColumnType.INTEGER, 65.0, 95.0),
+            NumericTemplate("boy_cm", SqlColumnType.INTEGER, 155.0, 195.0),
+            NumericTemplate("kilo_kg", SqlColumnType.REAL, 52.0, 105.0, 2)
+        )
+        GeneratorDomain.KURUMSAL -> listOf(
+            NumericTemplate("maas_tl", SqlColumnType.REAL, 38000.0, 145000.0, 2),
+            NumericTemplate("kidem_yili", SqlColumnType.INTEGER, 1.0, 16.0),
+            NumericTemplate("performans_puani", SqlColumnType.REAL, 65.0, 99.5, 2),
+            NumericTemplate("izin_gunu", SqlColumnType.INTEGER, 0.0, 22.0),
+            NumericTemplate("proje_sayisi", SqlColumnType.INTEGER, 1.0, 14.0),
+            NumericTemplate("prim_orani", SqlColumnType.INTEGER, 5.0, 25.0),
+            NumericTemplate("sicil_no", SqlColumnType.INTEGER, 10001.0, 99999.0)
+        )
+        GeneratorDomain.OZEL -> listOf(
+            NumericTemplate("deger_sayisi", SqlColumnType.INTEGER, 10.0, 999.0),
+            NumericTemplate("oran_puani", SqlColumnType.REAL, 1.0, 100.0, 2),
+            NumericTemplate("miktar", SqlColumnType.INTEGER, 1.0, 500.0),
+            NumericTemplate("tutar", SqlColumnType.REAL, 50.0, 5000.0, 2),
+            NumericTemplate("sira_no", SqlColumnType.INTEGER, 1.0, 100.0),
+            NumericTemplate("yil", SqlColumnType.INTEGER, 2020.0, 2026.0)
+        )
+    }
+
+    private fun textTemplatesFor(domain: GeneratorDomain): List<TextTemplate> = when (domain) {
+        GeneratorDomain.UNIVERSITE -> listOf(
+            TextTemplate("ad_soyad", listOf("Emirhan Kaya", "Zeynep Aktaş", "Burak Demir", "İrem Yılmaz", "Kerem Çelik", "Duru Aydın", "Efe Öztürk", "Sude Arslan", "Mert Şahin", "Elif Koç")),
+            TextTemplate("bolum", listOf("Yazılım Mühendisliği", "Bilgisayar Mühendisliği", "Veri Bilimi", "Yapay Zeka Mühendisliği", "Yönetim Bilişim Sistemleri")),
+            TextTemplate("sehir", listOf("İstanbul", "Ankara", "İzmir", "Eskişehir", "Bursa", "Antalya", "Trabzon", "Konya")),
+            TextTemplate("danisman", listOf("Dr. Hakan Yılmaz", "Prof. Ayşe Aksoy", "Doç. Murat Koç", "Dr. Deniz Kurt", "Prof. Cemil Polat")),
+            TextTemplate("burs_durumu", listOf("Tam Burslu", "Yüzde 50 Burslu", "Başarı Burslu", "Devlet Kontenjanı")),
+            TextTemplate("donem", listOf("Güz 2026", "Bahar 2026", "Yaz Okulu 2026"))
+        )
+        GeneratorDomain.E_TICARET -> listOf(
+            TextTemplate("urun_adi", listOf("Mekanik Klavye", "4K IPS Monitör", "NVMe M.2 SSD", "Kablosuz Kulaklık", "Alüminyum Laptop Standı", "USB-C Çoklayıcı", "Ergonomik Fare", "Webcam 1080p", "Akıllı Masa Lambası", "Güç Kaynağı 750W")),
+            TextTemplate("kategori", listOf("Donanım", "Depolama", "Çevre Birimleri", "Ses Sistemleri", "Aksesuar", "Ağ Ürünleri")),
+            TextTemplate("marka", listOf("aegisTech", "NordicCore", "VertexLab", "ApexLine", "ChronoGear", "PulseWorks")),
+            TextTemplate("depo_sehri", listOf("İstanbul", "Ankara", "İzmir", "Kocaeli", "Bursa")),
+            TextTemplate("durum", listOf("Stokta", "Hızlı Kargo", "Son Ürünler", "Ön Sipariş")),
+            TextTemplate("tedarikci", listOf("Anadolu Dağıtım", "Marmara Bilişim", "Ege Teknoloji", "Başkent Lojistik"))
+        )
+        GeneratorDomain.KUTUPHANE -> listOf(
+            TextTemplate("kitap_adi", listOf("Veritabanı Sistemlerinin Temelleri", "Temiz Kod Mimarisi", "Dağıtık Veri Mühendisliği", "Algoritma Tasarım İlkeleri", "İlişkisel Cebir ve SQL", "Modern İşletim Sistemleri", "Yazılım Güvenliği Rehberi", "Ağ Protokolleri Atlası")),
+            TextTemplate("yazar", listOf("Dr. Selim Karaca", "Prof. Nilgün Er", "Hakan Soylu", "Canan Bilgin", "Okan Yavuz", "Melih Taşkın")),
+            TextTemplate("tur", listOf("Bilgisayar Bilimleri", "Veritabanı", "Yazılım Mühendisliği", "Sistem Mimarisi", "Veri Bilimi")),
+            TextTemplate("dil", listOf("Türkçe", "İngilizce", "Almanca")),
+            TextTemplate("yayinevi", listOf("Akademi Basım", "Teknik Kitabevi", "Bilim Yayıncılık", "Mühendislik Yayınları")),
+            TextTemplate("durum", listOf("Rafta", "Ödünç Verildi", "Rezerve"))
+        )
+        GeneratorDomain.SAGLIK -> listOf(
+            TextTemplate("hasta_adi", listOf("Ahmet Özdemir", "Fatma Yalçın", "Mustafa Kılıç", "Ayşe Doğan", "Mehmet Şimşek", "Hatice Aslan", "Ali Polat", "Zehra Keskin")),
+            TextTemplate("poliklinik", listOf("Dahiliye", "Kardiyoloji", "Nöroloji", "Ortopedi", "Göz Hastalıkları", "Kulak Burun Boğaz")),
+            TextTemplate("hekim", listOf("Uzm. Dr. Serkan Ateş", "Prof. Dr. Meltem Ak", "Doç. Dr. Barış Uslu", "Op. Dr. Yasemin Tunç")),
+            TextTemplate("kan_grubu", listOf("A Rh+", "B Rh+", "0 Rh+", "AB Rh+", "A Rh-", "0 Rh-")),
+            TextTemplate("randevu_durumu", listOf("Tamamlandı", "Onaylandı", "Kontrol Bekliyor"))
+        )
+        GeneratorDomain.KURUMSAL -> listOf(
+            TextTemplate("calisan_adi", listOf("Onur Kalkan", "Gizem Toprak", "Sinan Acar", "Tuğba Işık", "Volkan Güler", "Ceren Yüksel", "Tolga Eren", "Ece Soydan")),
+            TextTemplate("departman", listOf("Yazılım Geliştirme", "Veri Mühendisliği", "Siber Güvenlik", "Ürün Yönetimi", "Bulut Altyapı", "Kalite Güvence")),
+            TextTemplate("unvan", listOf("Kıdemli Mühendis", "Backend Geliştirici", "Veritabanı Yöneticisi", "Mobil Geliştirici", "Sistem Mimarı")),
+            TextTemplate("ofis", listOf("İstanbul Teknopark", "Ankara ODTÜ", "İzmir Bilimpark", "Hibrit Çalışma")),
+            TextTemplate("calisma_tipi", listOf("Tam Zamanlı", "Hibrit", "Uzaktan"))
+        )
+        GeneratorDomain.OZEL -> listOf(
+            TextTemplate("baslik", listOf("Alfa Kaydı", "Beta Kaydı", "Gama Kaydı", "Delta Kaydı", "Epsilon Kaydı", "Zeta Kaydı", "Sigma Kaydı", "Omega Kaydı")),
+            TextTemplate("kategori", listOf("Grup A", "Grup B", "Grup C", "Grup D")),
+            TextTemplate("durum", listOf("Aktif", "Beklemede", "Onaylandı", "Arşivlendi")),
+            TextTemplate("konum", listOf("İstanbul", "Ankara", "İzmir", "Bursa", "Antalya")),
+            TextTemplate("aciklama", listOf("Otomatik üretilen örnek metin verisi", "Test sorguları için standart kayıt", "İlişkisel analiz örnek satırı"))
+        )
+    }
+}

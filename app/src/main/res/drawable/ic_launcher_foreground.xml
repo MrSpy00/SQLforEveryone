@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Amber database cylinder, optically centred inside the 72dp safe zone -->
+    <path
+        android:fillColor="#F59E0B"
+        android:pathData="M54,26c-8.8,0 -16,3.1 -16,7s7.2,7 16,7 16,-3.1 16,-7 -7.2,-7 -16,-7z" />
+
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#F59E0B"
+        android:strokeWidth="3.4"
+        android:strokeLineCap="round"
+        android:pathData="M38,33v38c0,3.9 7.2,7 16,7s16,-3.1 16,-7V33" />
+
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#F59E0B"
+        android:strokeWidth="3.4"
+        android:strokeLineCap="round"
+        android:pathData="M38,52c0,3.9 7.2,7 16,7s16,-3.1 16,-7" />
+
+    <!-- Terminal chevron: the "SQL prompt" mark -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#FBBF24"
+        android:strokeWidth="3.4"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M46,68.5l4.6,4.6 -4.6,4.6" />
+
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#FBBF24"
+        android:strokeWidth="3.4"
+        android:strokeLineCap="round"
+        android:pathData="M56,77.7h8" />
+</vector>
