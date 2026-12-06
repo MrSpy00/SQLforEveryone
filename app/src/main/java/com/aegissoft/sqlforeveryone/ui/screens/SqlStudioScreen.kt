@@ -66,6 +66,8 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.aegissoft.sqlforeveryone.i18n.AppStrings
+import com.aegissoft.sqlforeveryone.i18n.strings
 import com.aegissoft.sqlforeveryone.data.local.QueryHistoryEntity
 import com.aegissoft.sqlforeveryone.data.local.UserSettings
 import com.aegissoft.sqlforeveryone.engine.SqlExecutionResult
@@ -86,11 +88,11 @@ private val QUICK_SQL_TOKENS = listOf(
     "INNER JOIN", "LEFT JOIN", "LIMIT", "COUNT(*)", "AVG()", "DESC", "AS", ";"
 )
 
-private val QUICK_SAMPLE_QUERIES = listOf(
-    "Öğrenciler" to "SELECT ad_soyad, bolum, not_ortalamasi\nFROM ogrenciler\nORDER BY not_ortalamasi DESC;",
-    "JOIN Raporu" to "SELECT o.ad_soyad, d.ders_adi, k.vize, k.final_notu, k.harf_notu\nFROM kayitlar k\nINNER JOIN ogrenciler o ON k.ogrenci_id = o.id\nINNER JOIN dersler d ON k.ders_id = d.id\nORDER BY k.final_notu DESC;",
-    "Bölüm Analizi" to "SELECT bolum, COUNT(*) AS ogrenci_sayisi, ROUND(AVG(not_ortalamasi), 2) AS ort\nFROM ogrenciler\nGROUP BY bolum\nORDER BY ort DESC;",
-    "Ürünler" to "SELECT urun_adi, kategori, fiyat, stok_adedi\nFROM urunler\nWHERE stok_adedi > 15\nORDER BY fiyat DESC;"
+private fun quickSampleQueries(strings: AppStrings): List<Pair<String, String>> = listOf(
+    strings.studioSampleStudents to "SELECT ad_soyad, bolum, not_ortalamasi\nFROM ogrenciler\nORDER BY not_ortalamasi DESC;",
+    strings.studioSampleJoinReport to "SELECT o.ad_soyad, d.ders_adi, k.vize, k.final_notu, k.harf_notu\nFROM kayitlar k\nINNER JOIN ogrenciler o ON k.ogrenci_id = o.id\nINNER JOIN dersler d ON k.ders_id = d.id\nORDER BY k.final_notu DESC;",
+    strings.studioSampleDepartment to "SELECT bolum, COUNT(*) AS ogrenci_sayisi, ROUND(AVG(not_ortalamasi), 2) AS ort\nFROM ogrenciler\nGROUP BY bolum\nORDER BY ort DESC;",
+    strings.studioSampleProducts to "SELECT urun_adi, kategori, fiyat, stok_adedi\nFROM urunler\nWHERE stok_adedi > 15\nORDER BY fiyat DESC;"
 )
 
 @Composable
@@ -107,6 +109,7 @@ fun SqlStudioScreen(
     modifier: Modifier = Modifier
 ) {
     val sqlColors = LocalSqlColors.current
+    val sampleQueries = quickSampleQueries(strings)
     var showSchemaDrawer by remember { mutableStateOf(false) }
     var showHistoryDrawer by remember { mutableStateOf(false) }
 
@@ -124,7 +127,7 @@ fun SqlStudioScreen(
                     tint = MaterialTheme.colorScheme.primary
                 )
             },
-            title = { Text("Güvenli Sorgu Koruması") },
+            title = { Text(strings.studioSecurityTitle) },
             text = { Text(state.pendingConfirmationWarning) },
             confirmButton = {
                 Button(
@@ -134,12 +137,12 @@ fun SqlStudioScreen(
                         contentColor = MaterialTheme.colorScheme.onError
                     )
                 ) {
-                    Text("Yine de Çalıştır", maxLines = 1, softWrap = false)
+                    Text(strings.studioRunAnyway, maxLines = 1, softWrap = false)
                 }
             },
             dismissButton = {
                 TextButton(onClick = onDismissConfirmation) {
-                    Text("Vazgeç", maxLines = 1, softWrap = false)
+                    Text(strings.studioCancel, maxLines = 1, softWrap = false)
                 }
             }
         )
@@ -166,7 +169,7 @@ fun SqlStudioScreen(
                     ) {
                         PulsingStatusDot(color = sqlColors.success)
                         Text(
-                            text = "SQLite Sandbox • ${state.tables.size} Tablo",
+                            text = strings.studioTableCount(state.tables.size),
                             style = MaterialTheme.typography.labelMedium,
                             color = sqlColors.success,
                             maxLines = 1,
@@ -175,7 +178,7 @@ fun SqlStudioScreen(
                         )
                     }
                     Text(
-                        text = "Canlı SQL Stüdyosu",
+                        text = strings.studioHeadline,
                         style = MaterialTheme.typography.headlineSmall,
                         color = MaterialTheme.colorScheme.onBackground,
                         maxLines = 1,
@@ -203,7 +206,7 @@ fun SqlStudioScreen(
                         ) {
                             Icon(
                                 imageVector = Icons.Filled.Schema,
-                                contentDescription = "Şema gezgini",
+                                contentDescription = strings.studioSchemaExplorer,
                                 tint = if (showSchemaDrawer) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
                             )
                         }
@@ -228,7 +231,7 @@ fun SqlStudioScreen(
                         ) {
                             Icon(
                                 imageVector = Icons.Filled.History,
-                                contentDescription = "Sorgu geçmişi",
+                                contentDescription = strings.studioQueryHistory,
                                 tint = if (showHistoryDrawer) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
                             )
                         }
@@ -271,7 +274,7 @@ fun SqlStudioScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = "Son Çalıştırılan Sorgular",
+                                text = strings.studioRecentQueries,
                                 style = MaterialTheme.typography.titleMedium,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
@@ -284,14 +287,14 @@ fun SqlStudioScreen(
                                         modifier = Modifier.size(16.dp)
                                     )
                                     Spacer(Modifier.width(4.dp))
-                                    Text("Temizle", maxLines = 1, softWrap = false)
+                                    Text(strings.studioClear, maxLines = 1, softWrap = false)
                                 }
                             }
                         }
 
                         if (queryHistory.isEmpty()) {
                             Text(
-                                text = "Henüz çalıştırılmış sorgu yok.",
+                                text = strings.studioNoHistory,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -355,7 +358,7 @@ fun SqlStudioScreen(
         // Quick preset query pills
         item(key = "sample_presets") {
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(QUICK_SAMPLE_QUERIES) { (label, sql) ->
+                items(sampleQueries) { (label, sql) ->
                     Surface(
                         shape = RoundedCornerShape(10.dp),
                         color = MaterialTheme.colorScheme.surface,
@@ -429,7 +432,7 @@ fun SqlStudioScreen(
                         ) {
                             if (settings.safeQueryGuard) {
                                 StatusPill(
-                                    text = "Güvenli",
+                                    text = strings.studioSafe,
                                     containerColor = sqlColors.successContainer,
                                     contentColor = sqlColors.success
                                 )
@@ -442,7 +445,7 @@ fun SqlStudioScreen(
                             ) {
                                 Icon(
                                     imageVector = Icons.Filled.CleaningServices,
-                                    contentDescription = "Editörü temizle",
+                                    contentDescription = strings.studioClearEditor,
                                     tint = sqlColors.codeLineNumber,
                                     modifier = Modifier.size(16.dp)
                                 )
@@ -476,7 +479,7 @@ fun SqlStudioScreen(
                         Box(modifier = Modifier.weight(1f)) {
                             if (state.sqlText.isEmpty()) {
                                 Text(
-                                    text = "SQL sorgunuzu buraya yazın (ör. SELECT * FROM ogrenciler;)",
+                                    text = strings.studioPlaceholder,
                                     fontFamily = JetBrainsMonoFamily,
                                     fontSize = settings.editorFontSizeSp.sp,
                                     color = sqlColors.codeLineNumber
@@ -568,7 +571,7 @@ fun SqlStudioScreen(
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(Modifier.width(8.dp))
-                        Text("Çalıştırılıyor...", maxLines = 1, softWrap = false)
+                        Text(strings.studioRunning, maxLines = 1, softWrap = false)
                     } else {
                         Icon(
                             imageVector = Icons.Filled.PlayArrow,
@@ -577,7 +580,7 @@ fun SqlStudioScreen(
                         )
                         Spacer(Modifier.width(6.dp))
                         Text(
-                            text = "Sorguyu Çalıştır",
+                            text = strings.studioRunQuery,
                             style = MaterialTheme.typography.titleSmall,
                             maxLines = 1,
                             softWrap = false
@@ -616,11 +619,11 @@ fun SqlStudioScreen(
                         PrecisionSurfaceCard(shape = RoundedCornerShape(14.dp)) {
                             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                 Text(
-                                    text = "Sonuç Konsolu Hazır",
+                                    text = strings.studioResultReady,
                                     style = MaterialTheme.typography.titleMedium
                                 )
                                 Text(
-                                    text = "Yukarıdaki editörden gerçek SQLite sorgusu çalıştırın. Yerleşik eğitim tabloları ve Üreteç ile oluşturduğunuz tüm tablolar kullanıma hazırdır.",
+                                    text = strings.studioResultReadyBody,
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -650,7 +653,7 @@ fun SqlStudioScreen(
                                         modifier = Modifier.size(17.dp)
                                     )
                                     Text(
-                                        text = "${result.totalReturnedRows} satır • ${result.columns.size} sütun",
+                                        text = strings.studioRowsColumns(result.totalReturnedRows, result.columns.size),
                                         style = MaterialTheme.typography.titleSmall,
                                         color = MaterialTheme.colorScheme.onSurface,
                                         maxLines = 1,
@@ -666,7 +669,7 @@ fun SqlStudioScreen(
 
                             if (result.isTruncated) {
                                 Text(
-                                    text = "Performans koruması nedeniyle ilk ${result.rows.size} satır gösteriliyor.",
+                                    text = strings.studioRowLimitTruncated(result.rows.size),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = sqlColors.warning
                                 )
@@ -751,7 +754,7 @@ fun SqlStudioScreen(
                                 )
                                 if (result.hint != null) {
                                     Text(
-                                        text = "Öneri: ${result.hint}",
+                                        text = strings.studioSuggestion(result.hint),
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurface
                                     )
@@ -775,14 +778,15 @@ private fun SchemaExplorerCard(
     onTapColumn: (String) -> Unit
 ) {
     val sqlColors = LocalSqlColors.current
+    val sampleQueries = quickSampleQueries(strings)
     PrecisionSurfaceCard(shape = RoundedCornerShape(16.dp), contentPadding = PaddingValues(14.dp)) {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(
-                text = "Aktif SQLite Tablo Şemaları",
+                text = strings.studioActiveSchemas,
                 style = MaterialTheme.typography.titleMedium
             )
             Text(
-                text = "Tablo adına dokunarak verilerini sorgulayın; sütun etiketine dokunarak editöre ekleyin.",
+                text = strings.studioActiveSchemasHint,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -819,13 +823,13 @@ private fun SchemaExplorerCard(
                                     overflow = TextOverflow.Ellipsis
                                 )
                                 StatusPill(
-                                    text = if (table.isBuiltIn) "Eğitim" else "Üretilen",
+                                    text = if (table.isBuiltIn) strings.studioBuiltin else strings.studioGenerated,
                                     containerColor = if (table.isBuiltIn) sqlColors.infoContainer else sqlColors.warningContainer,
                                     contentColor = if (table.isBuiltIn) sqlColors.info else sqlColors.warning
                                 )
                             }
                             Text(
-                                text = "${table.rowCount} satır",
+                                text = strings.studioTableRowCount(table.rowCount),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,

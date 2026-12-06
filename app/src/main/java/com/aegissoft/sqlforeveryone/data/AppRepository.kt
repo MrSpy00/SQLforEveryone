@@ -2,7 +2,9 @@ package com.aegissoft.sqlforeveryone.data
 
 import android.content.Context
 import com.aegissoft.sqlforeveryone.data.curriculum.CurriculumLessonsData
+import com.aegissoft.sqlforeveryone.data.curriculum.CurriculumLessonsDataEn
 import com.aegissoft.sqlforeveryone.data.curriculum.CurriculumPracticeData
+import com.aegissoft.sqlforeveryone.data.curriculum.CurriculumPracticeDataEn
 import com.aegissoft.sqlforeveryone.data.curriculum.LessonItem
 import com.aegissoft.sqlforeveryone.data.curriculum.SqlChallenge
 import com.aegissoft.sqlforeveryone.data.curriculum.TopicQuiz
@@ -25,6 +27,9 @@ import com.aegissoft.sqlforeveryone.engine.GeneratorDomain
 import com.aegissoft.sqlforeveryone.engine.SqlExecutionResult
 import com.aegissoft.sqlforeveryone.engine.SqlSandboxEngine
 import com.aegissoft.sqlforeveryone.engine.TableSchemaInfo
+import com.aegissoft.sqlforeveryone.i18n.AppStrings
+import com.aegissoft.sqlforeveryone.i18n.Language
+import com.aegissoft.sqlforeveryone.i18n.stringsFor
 import kotlinx.coroutines.flow.Flow
 
 /**
@@ -46,6 +51,21 @@ class AppRepository(context: Context) {
     val lessons: List<LessonItem> = CurriculumLessonsData.lessons
     val quizzes: List<TopicQuiz> = CurriculumPracticeData.quizzes
     val challenges: List<SqlChallenge> = CurriculumPracticeData.challenges
+
+    fun lessonsFor(language: Language): List<LessonItem> = when (language) {
+        Language.TURKISH -> CurriculumLessonsData.lessons
+        Language.ENGLISH -> CurriculumLessonsDataEn.lessons
+    }
+
+    fun quizzesFor(language: Language): List<TopicQuiz> = when (language) {
+        Language.TURKISH -> CurriculumPracticeData.quizzes
+        Language.ENGLISH -> CurriculumPracticeDataEn.quizzes
+    }
+
+    fun challengesFor(language: Language): List<SqlChallenge> = when (language) {
+        Language.TURKISH -> CurriculumPracticeData.challenges
+        Language.ENGLISH -> CurriculumPracticeDataEn.challenges
+    }
 
     val settingsFlow: Flow<UserSettings> = settingsStore.settingsFlow
     val completedLessonsFlow: Flow<List<CompletedLessonEntity>> = metaDao.observeCompletedLessons()
@@ -78,12 +98,14 @@ class AppRepository(context: Context) {
 
     suspend fun verifyAndRecordChallenge(
         challenge: SqlChallenge,
-        userSql: String
+        userSql: String,
+        strings: AppStrings = stringsFor(Language.TURKISH)
     ): ChallengeVerificationResult {
         val result = sandboxEngine.verifyChallengeQuery(
             userSql = userSql,
             referenceSql = challenge.referenceSql,
-            orderSensitive = challenge.orderSensitive
+            orderSensitive = challenge.orderSensitive,
+            strings = strings
         )
         if (result.passed) {
             metaDao.markChallengeSolved(
@@ -100,12 +122,14 @@ class AppRepository(context: Context) {
         sql: String,
         maxRows: Int,
         safeMode: Boolean,
+        strings: AppStrings = stringsFor(Language.TURKISH),
         bypassConfirmation: Boolean = false
     ): SqlExecutionResult {
         val result = sandboxEngine.executeSql(
             rawSql = sql,
             maxRows = maxRows,
             safeModeEnabled = safeMode,
+            strings = strings,
             bypassConfirmation = bypassConfirmation
         )
         when (result) {
@@ -114,7 +138,7 @@ class AppRepository(context: Context) {
                     QueryHistoryEntity(
                         sqlText = sql.trim(),
                         succeeded = true,
-                        summary = "${result.totalReturnedRows} satır • ${result.columns.size} sütun",
+                        summary = strings.studioRowsColumns(result.totalReturnedRows, result.columns.size),
                         executionMs = result.executionTimeMs
                     )
                 )
@@ -155,8 +179,11 @@ class AppRepository(context: Context) {
         textCount: Int
     ): List<GeneratedColumnSpec> = autoDbGenerator.buildDefaultColumns(domain, numericCount, textCount)
 
-    suspend fun generateAutomaticDatabase(config: AutoDbGenerationConfig): Result<GeneratedDatabaseResult> {
-        val outcome = autoDbGenerator.generateDatabase(config)
+    suspend fun generateAutomaticDatabase(
+        config: AutoDbGenerationConfig,
+        strings: AppStrings = stringsFor(Language.TURKISH)
+    ): Result<GeneratedDatabaseResult> {
+        val outcome = autoDbGenerator.generateDatabase(config, strings)
         outcome.onSuccess { generated ->
             metaDao.upsertGeneratedDatabase(
                 GeneratedDatabaseEntity(
@@ -196,6 +223,7 @@ class AppRepository(context: Context) {
 
     // Settings updates
     suspend fun setThemeMode(mode: ThemeMode) = settingsStore.setThemeMode(mode)
+    suspend fun setLanguage(language: Language) = settingsStore.setLanguage(language)
     suspend fun setEditorFontSize(sizeSp: Int) = settingsStore.setEditorFontSize(sizeSp)
     suspend fun setSyntaxHighlighting(enabled: Boolean) = settingsStore.setSyntaxHighlighting(enabled)
     suspend fun setShowLineNumbers(enabled: Boolean) = settingsStore.setShowLineNumbers(enabled)

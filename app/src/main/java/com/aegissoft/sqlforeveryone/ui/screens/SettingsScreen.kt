@@ -25,6 +25,7 @@ import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Animation
 import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.DeleteForever
+import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.School
@@ -58,7 +59,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.aegissoft.sqlforeveryone.i18n.AppStrings
+import com.aegissoft.sqlforeveryone.i18n.strings
 import com.aegissoft.sqlforeveryone.data.local.ThemeMode
+import com.aegissoft.sqlforeveryone.i18n.Language
 import com.aegissoft.sqlforeveryone.data.local.UserSettings
 import com.aegissoft.sqlforeveryone.engine.SqlSecurityGuard
 import com.aegissoft.sqlforeveryone.ui.components.AppMotion
@@ -84,6 +88,7 @@ fun SettingsScreen(
     totalChallengesCount: Int,
     generatedTablesCount: Int,
     onThemeModeChange: (ThemeMode) -> Unit,
+    onLanguageChange: (Language) -> Unit,
     onEditorFontSizeChange: (Int) -> Unit,
     onSyntaxHighlightChange: (Boolean) -> Unit,
     onLineNumbersChange: (Boolean) -> Unit,
@@ -98,6 +103,7 @@ fun SettingsScreen(
 ) {
     val context = LocalContext.current
     val sqlColors = LocalSqlColors.current
+    val noBrowserMessage = strings.settingsNoBrowser
     var showResetSandboxDialog by remember { mutableStateOf(false) }
     var showResetProgressDialog by remember { mutableStateOf(false) }
 
@@ -111,9 +117,9 @@ fun SettingsScreen(
                     tint = MaterialTheme.colorScheme.primary
                 )
             },
-            title = { Text("SQLite Çalışma Alanını Sıfırla") },
+            title = { Text(strings.settingsSandboxResetTitle) },
             text = {
-                Text("Otomatik oluşturduğunuz tüm özel tablolar ve sorgu geçmişi silinecek; yerleşik eğitim tabloları başlangıç durumuna döndürülecektir.")
+                Text(strings.settingsSandboxResetBody)
             },
             confirmButton = {
                 Button(
@@ -126,12 +132,12 @@ fun SettingsScreen(
                         contentColor = MaterialTheme.colorScheme.onError
                     )
                 ) {
-                    Text("Sıfırla", maxLines = 1, softWrap = false)
+                    Text(strings.settingsReset, maxLines = 1, softWrap = false)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showResetSandboxDialog = false }) {
-                    Text("İptal", maxLines = 1, softWrap = false)
+                    Text(strings.commonCancel, maxLines = 1, softWrap = false)
                 }
             }
         )
@@ -147,9 +153,9 @@ fun SettingsScreen(
                     tint = MaterialTheme.colorScheme.error
                 )
             },
-            title = { Text("Öğrenme İlerlemesini Sıfırla") },
+            title = { Text(strings.settingsProgressResetTitle) },
             text = {
-                Text("Tamamlanan tüm ders işaretleri, konu sınavı skorları ve çözülen SQL görev kayıtları kalıcı olarak temizlenecektir.")
+                Text(strings.settingsProgressResetBody)
             },
             confirmButton = {
                 Button(
@@ -162,12 +168,12 @@ fun SettingsScreen(
                         contentColor = MaterialTheme.colorScheme.onError
                     )
                 ) {
-                    Text("İlerlemeyi Sil", maxLines = 1, softWrap = false)
+                    Text(strings.settingsDeleteProgress, maxLines = 1, softWrap = false)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showResetProgressDialog = false }) {
-                    Text("İptal", maxLines = 1, softWrap = false)
+                    Text(strings.commonCancel, maxLines = 1, softWrap = false)
                 }
             }
         )
@@ -195,7 +201,7 @@ fun SettingsScreen(
                             modifier = Modifier.size(18.dp)
                         )
                         Text(
-                            text = "Stüdyo Yapılandırması",
+                            text = strings.settingsEyebrow,
                             style = MaterialTheme.typography.labelLarge,
                             color = MaterialTheme.colorScheme.primary,
                             maxLines = 1,
@@ -203,7 +209,7 @@ fun SettingsScreen(
                         )
                     }
                     Text(
-                        text = "Ayarlar ve Hakkında",
+                        text = strings.settingsTitle,
                         style = MaterialTheme.typography.headlineMedium,
                         color = MaterialTheme.colorScheme.onBackground
                     )
@@ -215,7 +221,7 @@ fun SettingsScreen(
         item(key = "theme_section") {
             StaggeredEntrance(index = 1) {
                 SettingsCard(
-                    title = "Görünüm ve Tema",
+                    title = strings.settingsAppearance,
                     icon = Icons.Filled.Palette
                 ) {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -248,21 +254,21 @@ fun SettingsScreen(
                                 ) {
                                     Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
                                         Text(
-                                            text = mode.label,
+                                            text = themeLabel(mode, strings),
                                             style = MaterialTheme.typography.titleSmall,
                                             color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
                                         )
                                         Text(
-                                            text = mode.description,
+                                            text = themeDescription(mode, strings),
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
                                     }
                                     if (selected) {
                                         StatusPill(
-                                            text = "Aktif",
+                                            text = strings.settingsActive,
                                             containerColor = MaterialTheme.colorScheme.primary,
                                             contentColor = MaterialTheme.colorScheme.onPrimary
                                         )
@@ -275,11 +281,67 @@ fun SettingsScreen(
             }
         }
 
+        // Language selection
+        item(key = "language_section") {
+            StaggeredEntrance(index = 2) {
+                SettingsCard(
+                    title = strings.settingsLanguage,
+                    icon = Icons.Filled.Language
+                ) {
+                    Text(
+                        text = strings.settingsLanguageDesc,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(bottom = 8.dp)
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Language.entries.forEach { language ->
+                            val selected = settings.language == language
+                            val borderColor by animateColorAsState(
+                                targetValue = if (selected) MaterialTheme.colorScheme.primary else sqlColors.hairlineBorder,
+                                animationSpec = tween(200, easing = AppMotion.SmoothEaseOut),
+                                label = "lang_border"
+                            )
+                            val bg by animateColorAsState(
+                                targetValue = if (selected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
+                                animationSpec = tween(200, easing = AppMotion.SmoothEaseOut),
+                                label = "lang_bg"
+                            )
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = bg,
+                                border = BorderStroke(1.dp, borderColor),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .clickable { onLanguageChange(language) }
+                                    .testTag("language_option_${language.code}")
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 14.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.Center
+                                ) {
+                                    Text(
+                                        text = if (language == Language.TURKISH) strings.settingsTurkish else strings.settingsEnglish,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
         // SQL Editor Customization
         item(key = "editor_section") {
             StaggeredEntrance(index = 2) {
                 SettingsCard(
-                    title = "SQL Editörü ve Konsol",
+                    title = strings.settingsEditorSection,
                     icon = Icons.Filled.Code
                 ) {
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -290,7 +352,7 @@ fun SettingsScreen(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
-                                    text = "Editör Yazı Boyutu",
+                                    text = strings.settingsEditorFontSize,
                                     style = MaterialTheme.typography.titleSmall,
                                     maxLines = 1,
                                     softWrap = false
@@ -335,8 +397,8 @@ fun SettingsScreen(
                         HorizontalDivider(color = sqlColors.hairlineBorder)
 
                         SettingToggleRow(
-                            title = "Sözdizimi Renklendirme",
-                            subtitle = "SQL anahtar kelimelerini, fonksiyonları ve metinleri renklendir",
+                            title = strings.settingsSyntaxHighlight,
+                            subtitle = strings.settingsSyntaxHighlightDesc,
                             checked = settings.syntaxHighlighting,
                             onCheckedChange = onSyntaxHighlightChange,
                             testTag = "toggle_syntax_highlight"
@@ -345,8 +407,8 @@ fun SettingsScreen(
                         HorizontalDivider(color = sqlColors.hairlineBorder)
 
                         SettingToggleRow(
-                            title = "Satır Numaraları",
-                            subtitle = "SQL editöründe ve örnek kod bloklarında satır sayacı göster",
+                            title = strings.settingsLineNumbers,
+                            subtitle = strings.settingsLineNumbersDesc,
                             checked = settings.showLineNumbers,
                             onCheckedChange = onLineNumbersChange,
                             testTag = "toggle_line_numbers"
@@ -356,11 +418,11 @@ fun SettingsScreen(
 
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text(
-                                text = "Maksimum Sonuç Satırı Sınırı",
+                                text = strings.settingsMaxRows,
                                 style = MaterialTheme.typography.titleSmall
                             )
                             Text(
-                                text = "Büyük sorgularda bellek ve arayüz akıcılığını korumak için üst sınır",
+                                text = strings.settingsMaxRowsDesc,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -406,21 +468,21 @@ fun SettingsScreen(
         item(key = "motion_section") {
             StaggeredEntrance(index = 3) {
                 SettingsCard(
-                    title = "Hareket ve Etkileşim",
+                    title = strings.settingsMotion,
                     icon = Icons.Filled.Animation
                 ) {
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         SettingToggleRow(
-                            title = "Azaltılmış Hareket Modu",
-                            subtitle = "Geçiş ve yay animasyonlarını hafif solma moduna alır",
+                            title = strings.settingsReducedMotion,
+                            subtitle = strings.settingsReducedMotionDesc,
                             checked = settings.reducedMotion,
                             onCheckedChange = onReducedMotionChange,
                             testTag = "toggle_reduced_motion"
                         )
                         HorizontalDivider(color = sqlColors.hairlineBorder)
                         SettingToggleRow(
-                            title = "Dokunsal Geri Bildirim",
-                            subtitle = "Kart ve sekme etkileşimlerinde hafif titreşim yanıtı ver",
+                            title = strings.settingsHaptics,
+                            subtitle = strings.settingsHapticsDesc,
                             checked = settings.hapticFeedback,
                             onCheckedChange = onHapticFeedbackChange,
                             testTag = "toggle_haptics"
@@ -434,13 +496,13 @@ fun SettingsScreen(
         item(key = "security_section") {
             StaggeredEntrance(index = 4) {
                 SettingsCard(
-                    title = "Güvenlik ve Çalışma Alanı",
+                    title = strings.settingsSecurity,
                     icon = Icons.Filled.Security
                 ) {
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         SettingToggleRow(
-                            title = "Güvenli Sorgu Koruması",
-                            subtitle = "DROP veya WHERE koşulsuz UPDATE/DELETE öncesi ek onay ister; ATTACH/PRAGMA kaçışları her zaman engellenir",
+                            title = strings.settingsSafeGuard,
+                            subtitle = strings.settingsSafeGuardDesc,
                             checked = settings.safeQueryGuard,
                             onCheckedChange = onSafeQueryGuardChange,
                             testTag = "toggle_safe_guard"
@@ -472,7 +534,7 @@ fun SettingsScreen(
                                 )
                                 Spacer(Modifier.width(6.dp))
                                 Text(
-                                    text = "Sandbox Sıfırla",
+                                    text = strings.settingsResetSandbox,
                                     maxLines = 1,
                                     softWrap = false,
                                     overflow = TextOverflow.Ellipsis
@@ -496,7 +558,7 @@ fun SettingsScreen(
                                 )
                                 Spacer(Modifier.width(6.dp))
                                 Text(
-                                    text = "İlerlemeyi Sil",
+                                    text = strings.settingsResetProgress,
                                     color = MaterialTheme.colorScheme.error,
                                     maxLines = 1,
                                     softWrap = false,
@@ -535,7 +597,7 @@ fun SettingsScreen(
                                 Box(contentAlignment = Alignment.Center) {
                                     Icon(
                                         imageVector = CustomBrandIcons.DatabaseLayers,
-                                        contentDescription = "SQLforEveryone simgesi",
+                                        contentDescription = strings.settingsAppIconDescription,
                                         tint = MaterialTheme.colorScheme.primary,
                                         modifier = Modifier.size(24.dp)
                                     )
@@ -550,7 +612,7 @@ fun SettingsScreen(
                                     overflow = TextOverflow.Ellipsis
                                 )
                                 Text(
-                                    text = "Veri Tabanı Yönetim Sistemleri • v1.0",
+                                    text = "${strings.settingsTagline} • v0.1",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 1,
@@ -575,14 +637,14 @@ fun SettingsScreen(
                             )
                             AboutStatBox(
                                 value = "$solvedChallengesCount/$totalChallengesCount",
-                                label = "Görevler",
+                                label = strings.settingsStatChallenges,
                                 modifier = Modifier
                                     .weight(1f)
                                     .fillMaxHeight()
                             )
                             AboutStatBox(
                                 value = generatedTablesCount.toString(),
-                                label = "Üretilen DB",
+                                label = strings.settingsStatGenerated,
                                 modifier = Modifier
                                     .weight(1f)
                                     .fillMaxHeight()
@@ -601,7 +663,7 @@ fun SettingsScreen(
                                 modifier = Modifier.size(17.dp)
                             )
                             Text(
-                                text = "Proje Künyesi",
+                                text = strings.settingsProjectInfo,
                                 style = MaterialTheme.typography.titleMedium
                             )
                         }
@@ -616,18 +678,18 @@ fun SettingsScreen(
                                 modifier = Modifier.padding(14.dp),
                                 verticalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
-                                InfoKeyValueRow(label = "Proje Adı", value = "SQLforEveryone")
+                                InfoKeyValueRow(label = strings.settingsProjectName, value = "SQLforEveryone")
                                 HorizontalDivider(color = sqlColors.hairlineBorder.copy(alpha = 0.6f))
-                                InfoKeyValueRow(label = "Sürüm", value = "1.0.0", monospace = true)
+                                InfoKeyValueRow(label = strings.settingsVersion, value = "0.1.0", monospace = true)
                                 HorizontalDivider(color = sqlColors.hairlineBorder.copy(alpha = 0.6f))
-                                InfoKeyValueRow(label = "Veritabanı", value = "SQLite (çevrimdışı)", monospace = true)
+                                InfoKeyValueRow(label = strings.settingsDatabase, value = strings.settingsDatabaseValue, monospace = true)
                                 HorizontalDivider(color = sqlColors.hairlineBorder.copy(alpha = 0.6f))
-                                InfoKeyValueRow(label = "Geliştirici", value = "aegisSoft")
+                                InfoKeyValueRow(label = strings.settingsDeveloper, value = "aegisSoft")
                             }
                         }
 
                         Text(
-                            text = "Geliştirici Bağlantıları",
+                            text = strings.settingsDeveloperLinks,
                             style = MaterialTheme.typography.titleSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -635,14 +697,14 @@ fun SettingsScreen(
                         // Clean aegisSoft Website Card (lowercase aegis, zero raw URL shown)
                         ExternalLinkCard(
                             title = "aegisSoft",
-                            subtitle = "Resmi web sitesi ve yazılım projeleri",
+                            subtitle = strings.settingsWebsiteSubtitle,
                             icon = CustomBrandIcons.aegisSoftShield,
                             hapticEnabled = settings.hapticFeedback,
                             testTag = "link_aegissoft_card",
                             onClick = {
                                 val opened = SqlSecurityGuard.openVerifiedExternalUrl(context, AEGISSOFT_URL)
                                 if (!opened) {
-                                    onShowMessage("Bağlantıyı açmak için cihazda uygun bir web tarayıcısı bulunamadı.")
+                                    onShowMessage(noBrowserMessage)
                                 }
                             }
                         )
@@ -650,14 +712,14 @@ fun SettingsScreen(
                         // Clean GitHub Action Card (zero raw URL shown)
                         ExternalLinkCard(
                             title = "GitHub — MrSpy00",
-                            subtitle = "Açık kaynak depolar ve geliştirici profili",
+                            subtitle = strings.settingsGithubSubtitle,
                             icon = CustomBrandIcons.GitHubMark,
                             hapticEnabled = settings.hapticFeedback,
                             testTag = "link_github_card",
                             onClick = {
                                 val opened = SqlSecurityGuard.openVerifiedExternalUrl(context, GITHUB_URL)
                                 if (!opened) {
-                                    onShowMessage("Bağlantıyı açmak için cihazda uygun bir web tarayıcısı bulunamadı.")
+                                    onShowMessage(noBrowserMessage)
                                 }
                             }
                         )
@@ -675,6 +737,7 @@ private fun AboutStatBox(
     modifier: Modifier = Modifier
 ) {
     val sqlColors = LocalSqlColors.current
+    val noBrowserMessage = strings.settingsNoBrowser
     Surface(
         modifier = modifier,
         shape = RoundedCornerShape(12.dp),
@@ -824,6 +887,7 @@ private fun ExternalLinkCard(
     onClick: () -> Unit
 ) {
     val sqlColors = LocalSqlColors.current
+    val noBrowserMessage = strings.settingsNoBrowser
     PressScaleCard(
         onClick = onClick,
         hapticEnabled = hapticEnabled,
@@ -876,10 +940,22 @@ private fun ExternalLinkCard(
             }
             Icon(
                 imageVector = Icons.AutoMirrored.Filled.OpenInNew,
-                contentDescription = "$title bağlantısını aç",
+                contentDescription = strings.settingsOpenLink(title),
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(17.dp)
             )
         }
     }
+}
+
+private fun themeLabel(mode: ThemeMode, strings: AppStrings): String = when (mode) {
+    ThemeMode.DARK_IDE -> strings.themeDarkLabel
+    ThemeMode.LIGHT_STUDIO -> strings.themeLightLabel
+    ThemeMode.SYSTEM -> strings.themeSystemLabel
+}
+
+private fun themeDescription(mode: ThemeMode, strings: AppStrings): String = when (mode) {
+    ThemeMode.DARK_IDE -> strings.themeDarkDesc
+    ThemeMode.LIGHT_STUDIO -> strings.themeLightDesc
+    ThemeMode.SYSTEM -> strings.themeSystemDesc
 }

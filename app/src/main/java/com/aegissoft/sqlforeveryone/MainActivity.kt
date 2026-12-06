@@ -42,6 +42,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
@@ -55,6 +56,9 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.aegissoft.sqlforeveryone.data.local.ThemeMode
+import com.aegissoft.sqlforeveryone.i18n.AppStrings
+import com.aegissoft.sqlforeveryone.i18n.LocalStrings
+import com.aegissoft.sqlforeveryone.i18n.stringsFor
 import com.aegissoft.sqlforeveryone.ui.components.AppMotion
 import com.aegissoft.sqlforeveryone.ui.components.CustomBrandIcons
 import com.aegissoft.sqlforeveryone.ui.components.FloatingBottomDock
@@ -66,6 +70,7 @@ import com.aegissoft.sqlforeveryone.ui.screens.SettingsScreen
 import com.aegissoft.sqlforeveryone.ui.screens.SqlStudioScreen
 import com.aegissoft.sqlforeveryone.ui.theme.LocalSqlColors
 import com.aegissoft.sqlforeveryone.ui.theme.SQLforEveryoneTheme
+import com.aegissoft.sqlforeveryone.i18n.label
 import com.aegissoft.sqlforeveryone.viewmodel.AppTab
 import com.aegissoft.sqlforeveryone.viewmodel.MainViewModel
 
@@ -95,28 +100,29 @@ class MainActivity : ComponentActivity() {
                 enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
             }
 
-            SQLforEveryoneTheme(
-                themeMode = settings.themeMode,
-                reducedMotion = settings.reducedMotion
-            ) {
-                SQLforEveryoneApp(viewModel = viewModel)
+            val strings = stringsFor(settings.language)
+            CompositionLocalProvider(LocalStrings provides strings) {
+                SQLforEveryoneTheme(
+                    themeMode = settings.themeMode,
+                    reducedMotion = settings.reducedMotion
+                ) {
+                    SQLforEveryoneApp(viewModel = viewModel, strings = strings)
+                }
             }
         }
     }
 }
 
-private val DOCK_ITEMS by lazy {
-    listOf(
-        FloatingDockItem(AppTab.ACADEMY, CustomBrandIcons.DockAcademy, "nav_tab_academy"),
-        FloatingDockItem(AppTab.GENERATOR, CustomBrandIcons.DockGenerator, "nav_tab_generator"),
-        FloatingDockItem(AppTab.STUDIO, CustomBrandIcons.DockTerminal, "nav_tab_studio"),
-        FloatingDockItem(AppTab.PRACTICE, CustomBrandIcons.DockPractice, "nav_tab_practice"),
-        FloatingDockItem(AppTab.SETTINGS, CustomBrandIcons.DockSettings, "nav_tab_settings")
-    )
-}
+private fun dockItems(): List<FloatingDockItem> = listOf(
+    FloatingDockItem(AppTab.ACADEMY, CustomBrandIcons.DockAcademy, "nav_tab_academy"),
+    FloatingDockItem(AppTab.GENERATOR, CustomBrandIcons.DockGenerator, "nav_tab_generator"),
+    FloatingDockItem(AppTab.STUDIO, CustomBrandIcons.DockTerminal, "nav_tab_studio"),
+    FloatingDockItem(AppTab.PRACTICE, CustomBrandIcons.DockPractice, "nav_tab_practice"),
+    FloatingDockItem(AppTab.SETTINGS, CustomBrandIcons.DockSettings, "nav_tab_settings")
+)
 
 @Composable
-private fun SQLforEveryoneApp(viewModel: MainViewModel) {
+private fun SQLforEveryoneApp(viewModel: MainViewModel, strings: AppStrings) {
     val currentTab by viewModel.currentTab.collectAsStateWithLifecycle()
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val completedLessonIds by viewModel.completedLessonIds.collectAsStateWithLifecycle()
@@ -170,7 +176,7 @@ private fun SQLforEveryoneApp(viewModel: MainViewModel) {
                         .fillMaxHeight()
                         .navigationBarsPadding()
                 ) {
-                    DOCK_ITEMS.forEach { dest ->
+                    dockItems().forEach { dest ->
                         val selected = currentTab == dest.tab
                         NavigationRailItem(
                             selected = selected,
@@ -183,10 +189,10 @@ private fun SQLforEveryoneApp(viewModel: MainViewModel) {
                             icon = {
                                 Icon(
                                     imageVector = dest.icon,
-                                    contentDescription = dest.tab.label
+                                    contentDescription = dest.tab.label(strings)
                                 )
                             },
-                            label = { Text(dest.tab.label, maxLines = 1) },
+                            label = { Text(dest.tab.label(strings), maxLines = 1) },
                             colors = NavigationRailItemDefaults.colors(
                                 selectedIconColor = MaterialTheme.colorScheme.primary,
                                 selectedTextColor = MaterialTheme.colorScheme.primary,
@@ -311,6 +317,7 @@ private fun SQLforEveryoneApp(viewModel: MainViewModel) {
                             totalChallengesCount = viewModel.challenges.size,
                             generatedTablesCount = generatedDatabases.size,
                             onThemeModeChange = viewModel::setThemeMode,
+                            onLanguageChange = viewModel::setLanguage,
                             onEditorFontSizeChange = viewModel::setEditorFontSize,
                             onSyntaxHighlightChange = viewModel::setSyntaxHighlighting,
                             onLineNumbersChange = viewModel::setShowLineNumbers,
@@ -352,7 +359,7 @@ private fun SQLforEveryoneApp(viewModel: MainViewModel) {
                     modifier = Modifier.align(Alignment.BottomCenter)
                 ) {
                     FloatingBottomDock(
-                        items = DOCK_ITEMS,
+                        items = dockItems(),
                         selectedTab = currentTab,
                         hapticEnabled = settings.hapticFeedback,
                         onSelectTab = viewModel::selectTab

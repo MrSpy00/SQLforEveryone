@@ -77,6 +77,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.aegissoft.sqlforeveryone.i18n.strings
 import com.aegissoft.sqlforeveryone.data.curriculum.DifficultyLevel
 import com.aegissoft.sqlforeveryone.data.curriculum.SqlChallenge
 import com.aegissoft.sqlforeveryone.data.curriculum.TopicQuiz
@@ -216,7 +217,7 @@ private fun PracticeHubContent(
                         modifier = Modifier.size(18.dp)
                     )
                     Text(
-                        text = "Ölçme ve Değerlendirme",
+                        text = strings.practiceEyebrow,
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.primary,
                         maxLines = 1,
@@ -224,12 +225,12 @@ private fun PracticeHubContent(
                     )
                 }
                 Text(
-                    text = "Testler ve SQL Görevleri",
+                    text = strings.practiceTitle,
                     style = MaterialTheme.typography.headlineMedium,
                     color = MaterialTheme.colorScheme.onBackground
                 )
                 Text(
-                    text = "Konu sınavlarıyla teoriyi ölçün veya çıktısı gerçek SQLite motorunda doğrulanan görevleri çözün.",
+                    text = strings.practiceSubtitle,
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -240,9 +241,9 @@ private fun PracticeHubContent(
         item(key = "practice_mode_tabs") {
             GlidingModeSwitcher(
                 selectedIndex = selectedSection,
-                leftLabel = "Sınavlar (${quizzes.size})",
+                leftLabel = strings.practiceQuizCount(quizzes.size),
                 leftIcon = Icons.Filled.Quiz,
-                rightLabel = "Görevler (${solvedChallengeIds.size}/${challenges.size})",
+                rightLabel = strings.practiceChallengeCount(solvedChallengeIds.size, challenges.size),
                 rightIcon = Icons.Filled.Code,
                 onSelect = onSelectSection
             )
@@ -293,18 +294,18 @@ private fun PracticeHubContent(
                                     verticalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
                                     StatusPill(
-                                        text = quiz.difficulty.label,
+                                        text = quiz.difficulty.label(strings),
                                         containerColor = sqlColors.warningContainer,
                                         contentColor = sqlColors.warning
                                     )
                                     StatusPill(
-                                        text = "${quiz.questions.size} soru",
+                                        text = strings.practiceQuestionCount(quiz.questions.size),
                                         containerColor = MaterialTheme.colorScheme.surfaceVariant,
                                         contentColor = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                     if (best != null) {
                                         StatusPill(
-                                            text = "En İyi ${best.score}/${best.totalQuestions}",
+                                            text = strings.practiceBestScore(best.score, best.totalQuestions),
                                             containerColor = sqlColors.successContainer,
                                             contentColor = sqlColors.success
                                         )
@@ -326,7 +327,7 @@ private fun PracticeHubContent(
                             }
                             Icon(
                                 imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-                                contentDescription = "Sınavı başlat",
+                                contentDescription = strings.practiceStartQuiz,
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.size(17.dp)
                             )
@@ -369,7 +370,7 @@ private fun PracticeHubContent(
                                     if (solved) {
                                         Icon(
                                             imageVector = Icons.Filled.CheckCircle,
-                                            contentDescription = "Çözüldü",
+                                            contentDescription = strings.practiceSolved,
                                             tint = sqlColors.success,
                                             modifier = Modifier.size(20.dp)
                                         )
@@ -395,7 +396,7 @@ private fun PracticeHubContent(
                                     verticalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
                                     StatusPill(
-                                        text = challenge.difficulty.label,
+                                        text = challenge.difficulty.label(strings),
                                         containerColor = diffBg,
                                         contentColor = diffFg
                                     )
@@ -423,7 +424,7 @@ private fun PracticeHubContent(
                             }
                             Icon(
                                 imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-                                contentDescription = "Görevi aç",
+                                contentDescription = strings.practiceOpenChallenge,
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.size(17.dp)
                             )
@@ -591,7 +592,7 @@ private fun QuizRunnerScreen(
                 ) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = "Sınav listesine dön"
+                        contentDescription = strings.practiceBackToQuizList
                     )
                 }
                 Column(modifier = Modifier.weight(1f)) {
@@ -602,7 +603,7 @@ private fun QuizRunnerScreen(
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        text = if (finished) "Sınav Tamamlandı" else "Soru ${currentIndex + 1} / ${quiz.questions.size}",
+                        text = if (finished) strings.practiceQuizCompleted else strings.practiceQuestionProgress(currentIndex + 1, quiz.questions.size),
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.primary,
                         maxLines = 1,
@@ -639,7 +640,7 @@ private fun QuizRunnerScreen(
                             softWrap = false
                         )
                         Text(
-                            text = "$score/${quiz.questions.size}",
+                            text = strings.practiceReflectBadge(score, quiz.questions.size),
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
@@ -650,15 +651,15 @@ private fun QuizRunnerScreen(
                 Spacer(Modifier.height(20.dp))
                 Text(
                     text = when {
-                        pct >= 80 -> "Üstün Başarı"
-                        pct >= 60 -> "İyi İlerleme"
-                        else -> "Tekrar Önerilir"
+                        pct >= 80 -> strings.practiceExcellent
+                        pct >= 60 -> strings.practiceGoodProgress
+                        else -> strings.practiceNeedsReview
                     },
                     style = MaterialTheme.typography.headlineSmall
                 )
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    text = "${quiz.questions.size} sorudan $score tanesini doğru yanıtladınız. Sonucunuz yerel ilerleme kaydınıza eklendi.",
+                    text = strings.practiceScoreSummary(score, quiz.questions.size),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -682,7 +683,7 @@ private fun QuizRunnerScreen(
                     ) {
                         Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(17.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("Tekrar Çöz", maxLines = 1, softWrap = false)
+                        Text(strings.practiceRetake, maxLines = 1, softWrap = false)
                     }
                     Button(
                         onClick = onBack,
@@ -690,7 +691,7 @@ private fun QuizRunnerScreen(
                         contentPadding = PaddingValues(horizontal = 10.dp),
                         modifier = Modifier.weight(1f).height(48.dp)
                     ) {
-                        Text("Testlere Dön", maxLines = 1, softWrap = false)
+                        Text(strings.practiceBackToTests, maxLines = 1, softWrap = false)
                     }
                 }
             }
@@ -713,7 +714,7 @@ private fun QuizRunnerScreen(
                     item {
                         SqlCodeCard(
                             sql = q.codeSnippet,
-                            title = "Soru Kodu",
+                            title = strings.practiceQuestionCode,
                             syntaxHighlighting = settings.syntaxHighlighting,
                             showLineNumbers = false,
                             fontSizeSp = settings.editorFontSizeSp
@@ -787,13 +788,13 @@ private fun QuizRunnerScreen(
                             if (answered && isCorrect) {
                                 Icon(
                                     imageVector = Icons.Filled.CheckCircle,
-                                    contentDescription = "Doğru",
+                                    contentDescription = strings.practiceCorrect,
                                     tint = sqlColors.success
                                 )
                             } else if (answered && isSelected && !isCorrect) {
                                 Icon(
                                     imageVector = Icons.Filled.Cancel,
-                                    contentDescription = "Yanlış",
+                                    contentDescription = strings.practiceIncorrect,
                                     tint = MaterialTheme.colorScheme.error
                                 )
                             }
@@ -814,7 +815,7 @@ private fun QuizRunnerScreen(
                                 verticalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
                                 Text(
-                                    text = "Açıklama",
+                                    text = strings.practiceExplanation,
                                     style = MaterialTheme.typography.titleSmall,
                                     color = sqlColors.info
                                 )
@@ -843,7 +844,7 @@ private fun QuizRunnerScreen(
                                 .testTag("quiz_next_btn")
                         ) {
                             Text(
-                                text = if (currentIndex + 1 < quiz.questions.size) "Sonraki Soru" else "Sonuçları Gör",
+                                text = if (currentIndex + 1 < quiz.questions.size) strings.practiceNextQuestion else strings.practiceSeeResults,
                                 maxLines = 1,
                                 softWrap = false
                             )
@@ -895,12 +896,12 @@ private fun ChallengeWorkbenchScreen(
                 ) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = "Görev listesine dön"
+                        contentDescription = strings.practiceBackToChallenges
                     )
                 }
                 Column(modifier = Modifier.weight(1f).padding(end = 6.dp)) {
                     Text(
-                        text = "SQL Görevi #${challenge.orderNumber}",
+                        text = strings.practiceChallengeTitle(challenge.orderNumber),
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.primary,
                         maxLines = 1,
@@ -915,7 +916,7 @@ private fun ChallengeWorkbenchScreen(
                 }
                 if (isAlreadySolved) {
                     StatusPill(
-                        text = "Çözüldü",
+                        text = strings.practiceSolved,
                         containerColor = sqlColors.successContainer,
                         contentColor = sqlColors.success,
                         modifier = Modifier.padding(end = 8.dp)
@@ -943,7 +944,7 @@ private fun ChallengeWorkbenchScreen(
                             verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             StatusPill(
-                                text = challenge.difficulty.label,
+                                text = challenge.difficulty.label(strings),
                                 containerColor = sqlColors.warningContainer,
                                 contentColor = sqlColors.warning
                             )
@@ -1033,11 +1034,11 @@ private fun ChallengeWorkbenchScreen(
                                 modifier = Modifier.size(18.dp)
                             )
                             Spacer(Modifier.width(8.dp))
-                            Text("Doğrulanıyor...", maxLines = 1, softWrap = false)
+                            Text(strings.practiceVerifying, maxLines = 1, softWrap = false)
                         } else {
                             Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(19.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text("Çalıştır ve Doğrula", maxLines = 1, softWrap = false)
+                            Text(strings.practiceRunAndVerify, maxLines = 1, softWrap = false)
                         }
                     }
 
@@ -1057,7 +1058,7 @@ private fun ChallengeWorkbenchScreen(
                             Icon(Icons.Filled.Lightbulb, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(6.dp))
                             Text(
-                                text = if (session.showHint) "İpucunu Gizle" else "İpucu",
+                                text = if (session.showHint) strings.practiceHideHint else strings.practiceHint,
                                 maxLines = 1,
                                 softWrap = false,
                                 overflow = TextOverflow.Ellipsis
@@ -1073,7 +1074,7 @@ private fun ChallengeWorkbenchScreen(
                             Icon(Icons.Filled.Code, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(6.dp))
                             Text(
-                                text = "Örnek Çözüm",
+                                text = strings.practiceReferenceSolution,
                                 maxLines = 1,
                                 softWrap = false,
                                 overflow = TextOverflow.Ellipsis
@@ -1096,7 +1097,7 @@ private fun ChallengeWorkbenchScreen(
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Text(
-                            text = "İpucu: ${challenge.hint}",
+                            text = strings.practiceHintLine(challenge.hint),
                             style = MaterialTheme.typography.bodyMedium,
                             modifier = Modifier.padding(14.dp)
                         )
@@ -1113,7 +1114,7 @@ private fun ChallengeWorkbenchScreen(
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         SqlCodeCard(
                             sql = challenge.referenceSql,
-                            title = "Referans Çözüm",
+                            title = strings.practiceReferenceSolution,
                             syntaxHighlighting = settings.syntaxHighlighting,
                             showLineNumbers = false,
                             fontSizeSp = settings.editorFontSizeSp
@@ -1123,7 +1124,7 @@ private fun ChallengeWorkbenchScreen(
                             shape = RoundedCornerShape(10.dp),
                             modifier = Modifier.align(Alignment.End)
                         ) {
-                            Text("Editöre Aktar", maxLines = 1, softWrap = false)
+                            Text(strings.practiceSendToEditor, maxLines = 1, softWrap = false)
                         }
                     }
                 }
@@ -1157,7 +1158,7 @@ private fun ChallengeWorkbenchScreen(
                             )
                             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 Text(
-                                    text = if (verification.passed) "Doğrulama Başarılı" else "Henüz Eşleşmedi",
+                                    text = if (verification.passed) strings.practiceVerificationPassed else strings.practiceNotMatchedYet,
                                     style = MaterialTheme.typography.titleSmall,
                                     color = if (verification.passed) sqlColors.success else MaterialTheme.colorScheme.error
                                 )
@@ -1174,7 +1175,7 @@ private fun ChallengeWorkbenchScreen(
                     item {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text(
-                                text = "Sorgunuzun Çıktısı (${verification.userResult.totalReturnedRows} satır)",
+                                text = strings.practiceYourOutput(verification.userResult.totalReturnedRows),
                                 style = MaterialTheme.typography.titleSmall
                             )
                             SqlDataTable(

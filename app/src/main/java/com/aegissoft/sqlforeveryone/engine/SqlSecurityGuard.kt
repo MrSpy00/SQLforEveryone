@@ -4,6 +4,8 @@ import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import androidx.core.net.toUri
+import com.aegissoft.sqlforeveryone.i18n.AppStrings
+import com.aegissoft.sqlforeveryone.i18n.TrStrings
 import java.util.Locale
 
 /**
@@ -39,26 +41,50 @@ object SqlSecurityGuard {
 
     sealed class GuardDecision {
         data object Allowed : GuardDecision()
-        data class Blocked(val reason: String) : GuardDecision()
-        data class RequiresConfirmation(val warning: String) : GuardDecision()
+
+        /** [kind] identifies which message to render. */
+        data class Blocked(val kind: BlockKind) : GuardDecision() {
+            fun reason(strings: AppStrings): String = when (kind) {
+                BlockKind.EMPTY -> strings.guardEmptyQuery
+                BlockKind.TOO_LONG -> strings.guardTooLong
+                BlockKind.ATTACH -> strings.guardAttach
+                BlockKind.DETACH -> strings.guardDetach
+                BlockKind.LOAD_EXTENSION -> strings.guardLoadExtension
+                BlockKind.PRAGMA -> strings.guardPragma
+                BlockKind.VACUUM_INTO -> strings.guardVacuumInto
+            }
+        }
+
+        data class RequiresConfirmation(val kind: ConfirmKind) : GuardDecision() {
+            fun warning(strings: AppStrings): String = when (kind) {
+                ConfirmKind.DROP -> strings.guardConfirmDrop
+                ConfirmKind.DELETE_ALL -> strings.guardConfirmDeleteAll
+                ConfirmKind.UPDATE_ALL -> strings.guardConfirmUpdateAll
+            }
+        }
     }
+
+    enum class BlockKind { EMPTY, TOO_LONG, ATTACH, DETACH, LOAD_EXTENSION, PRAGMA, VACUUM_INTO }
+
+    enum class ConfirmKind { DROP, DELETE_ALL, UPDATE_ALL }
 
     /**
      * Validates a table or column identifier against an ASCII SQL identifier allowlist
      * and blocks SQLite system prefixes and reserved keywords.
+     * Returns a localized error message, or null when the identifier is valid.
      */
-    fun validateIdentifier(raw: String): String? {
+    fun validateIdentifier(raw: String, strings: AppStrings = TrStrings): String? {
         val trimmed = raw.trim()
-        if (trimmed.isEmpty()) return "Alan veya tablo adı boş bırakılamaz."
+        if (trimmed.isEmpty()) return strings.guardIdentifierEmpty
         if (!IDENTIFIER_REGEX.matches(trimmed)) {
-            return "Yalnızca harf, rakam ve alt çizgi (_) kullanılabilir; harf veya _ ile başlamalıdır (en fazla 32 karakter)."
+            return strings.guardIdentifierCharset
         }
         val upper = trimmed.uppercase(Locale.US)
         if (upper.startsWith("SQLITE_")) {
-            return "'sqlite_' öneki sistem tabloları için ayrılmıştır."
+            return strings.guardIdentifierSqlitePrefix
         }
         if (upper in RESERVED_KEYWORDS) {
-            return "'$trimmed' ayrılmış bir SQL anahtar kelimesidir; farklı bir ad seçin."
+            return strings.guardIdentifierReserved(trimmed)
         }
         return null
     }
@@ -94,49 +120,43 @@ object SqlSecurityGuard {
     fun inspectQuery(sql: String, safeModeEnabled: Boolean): GuardDecision {
         val trimmed = sql.trim()
         if (trimmed.isEmpty()) {
-            return GuardDecision.Blocked("Çalıştırmak için geçerli bir SQL sorgusu girin.")
+            return GuardDecision.Blocked(BlockKind.EMPTY)
         }
         if (trimmed.length > 8_000) {
-            return GuardDecision.Blocked("Sorgu uzunluğu güvenlik sınırını (8.000 karakter) aşıyor.")
+            return GuardDecision.Blocked(BlockKind.TOO_LONG)
         }
 
         val normalized = stripCommentsAndStrings(trimmed).uppercase(Locale.US)
 
         // Always block sandbox-escape or engine-tampering commands
         if (Regex("\\bATTACH\\b").containsMatchIn(normalized)) {
-            return GuardDecision.Blocked("Güvenlik politikası gereği ATTACH DATABASE komutu korumalı alanda engellenmiştir.")
+            return GuardDecision.Blocked(BlockKind.ATTACH)
         }
         if (Regex("\\bDETACH\\b").containsMatchIn(normalized)) {
-            return GuardDecision.Blocked("Güvenlik politikası gereği DETACH komutu korumalı alanda engellenmiştir.")
+            return GuardDecision.Blocked(BlockKind.DETACH)
         }
         if (Regex("\\bLOAD_EXTENSION\\b").containsMatchIn(normalized)) {
-            return GuardDecision.Blocked("Güvenlik politikası gereği harici eklenti yükleme (load_extension) engellenmiştir.")
+            return GuardDecision.Blocked(BlockKind.LOAD_EXTENSION)
         }
         if (Regex("\\bPRAGMA\\b").containsMatchIn(normalized)) {
             val safePragma = Regex("^\\s*PRAGMA\\s+(TABLE_INFO|TABLE_LIST|INDEX_LIST|FOREIGN_KEY_LIST)\\s*(\\([^)]*\\))?\\s*;?\\s*$")
             if (!safePragma.matches(normalized)) {
-                return GuardDecision.Blocked("Yalnızca salt-okunur şema inceleme PRAGMA komutlarına (table_info, table_list, index_list) izin verilir.")
+                return GuardDecision.Blocked(BlockKind.PRAGMA)
             }
         }
         if (Regex("\\bVACUUM\\s+INTO\\b").containsMatchIn(normalized)) {
-            return GuardDecision.Blocked("Dosya sistemine yazan VACUUM INTO komutu engellenmiştir.")
+            return GuardDecision.Blocked(BlockKind.VACUUM_INTO)
         }
 
         if (safeModeEnabled) {
             if (Regex("\\bDROP\\s+(TABLE|INDEX|VIEW)\\b").containsMatchIn(normalized)) {
-                return GuardDecision.RequiresConfirmation(
-                    "Güvenli Sorgu Koruması aktif: Bu sorgu bir veritabanı nesnesini kalıcı olarak siler (DROP). Devam etmek istiyor musunuz?"
-                )
+                return GuardDecision.RequiresConfirmation(ConfirmKind.DROP)
             }
             if (Regex("\\bDELETE\\s+FROM\\b").containsMatchIn(normalized) && !Regex("\\bWHERE\\b").containsMatchIn(normalized)) {
-                return GuardDecision.RequiresConfirmation(
-                    "Güvenli Sorgu Koruması uyarısı: WHERE koşulu olmadan DELETE çalıştırmak tablodaki tüm kayıtları siler. Devam etmek istiyor musunuz?"
-                )
+                return GuardDecision.RequiresConfirmation(ConfirmKind.DELETE_ALL)
             }
             if (Regex("\\bUPDATE\\b").containsMatchIn(normalized) && !Regex("\\bWHERE\\b").containsMatchIn(normalized)) {
-                return GuardDecision.RequiresConfirmation(
-                    "Güvenli Sorgu Koruması uyarısı: WHERE koşulu olmadan UPDATE çalıştırmak tablodaki tüm satırları günceller. Devam etmek istiyor musunuz?"
-                )
+                return GuardDecision.RequiresConfirmation(ConfirmKind.UPDATE_ALL)
             }
         }
 

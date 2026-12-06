@@ -67,6 +67,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.aegissoft.sqlforeveryone.i18n.strings
 import com.aegissoft.sqlforeveryone.data.curriculum.DifficultyLevel
 import com.aegissoft.sqlforeveryone.data.curriculum.LessonCategory
 import com.aegissoft.sqlforeveryone.data.curriculum.LessonItem
@@ -240,13 +241,13 @@ private fun AcademyCatalogContent(
                                 }
                                 Spacer(Modifier.height(6.dp))
                                 Text(
-                                    text = "VTYS Öğrenme Stüdyosu",
+                                    text = strings.academyEyebrow,
                                     style = MaterialTheme.typography.headlineMedium,
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
                                 Spacer(Modifier.height(4.dp))
                                 Text(
-                                    text = "Yapılandırılmış SQL dersleri, canlı SQLite editörü ve otomatik şema üreteci.",
+                                    text = strings.academySubtitle,
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -286,14 +287,14 @@ private fun AcademyCatalogContent(
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             MetricTile(
-                                label = "Aktif Tablo",
+                                label = strings.academyActiveTables,
                                 value = activeTableCount.toString(),
                                 modifier = Modifier
                                     .weight(1f)
                                     .fillMaxHeight()
                             )
                             MetricTile(
-                                label = "Görevler",
+                                label = strings.academyChallenges,
                                 value = "$solvedChallengeCount/$totalChallengeCount",
                                 modifier = Modifier
                                     .weight(1f)
@@ -335,7 +336,7 @@ private fun AcademyCatalogContent(
                                 )
                                 Spacer(Modifier.width(7.dp))
                                 Text(
-                                    text = "Otomatik DB",
+                                    text = strings.academyQuickGenerator,
                                     style = MaterialTheme.typography.labelLarge,
                                     maxLines = 1,
                                     softWrap = false,
@@ -359,7 +360,7 @@ private fun AcademyCatalogContent(
                                 )
                                 Spacer(Modifier.width(7.dp))
                                 Text(
-                                    text = "SQL Editörü",
+                                    text = strings.academyQuickEditor,
                                     style = MaterialTheme.typography.labelLarge,
                                     maxLines = 1,
                                     softWrap = false,
@@ -379,7 +380,7 @@ private fun AcademyCatalogContent(
                 onValueChange = onSearchChange,
                 placeholder = {
                     Text(
-                        text = "Konu veya SQL komutu ara...",
+                        text = strings.academySearchPlaceholder,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -387,7 +388,7 @@ private fun AcademyCatalogContent(
                 leadingIcon = {
                     Icon(
                         imageVector = Icons.Filled.Search,
-                        contentDescription = "Ders ara",
+                        contentDescription = strings.academySearchPlaceholder,
                         tint = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 },
@@ -396,7 +397,7 @@ private fun AcademyCatalogContent(
                         IconButton(onClick = { onSearchChange("") }) {
                             Icon(
                                 imageVector = Icons.Filled.Close,
-                                contentDescription = "Aramayı temizle"
+                                contentDescription = strings.academyClearSearch
                             )
                         }
                     }
@@ -451,7 +452,7 @@ private fun AcademyCatalogContent(
                             modifier = Modifier.padding(horizontal = 14.dp)
                         ) {
                             Text(
-                                text = category.displayName,
+                                text = category.displayName(strings),
                                 style = MaterialTheme.typography.labelLarge,
                                 color = fg,
                                 maxLines = 1,
@@ -471,12 +472,12 @@ private fun AcademyCatalogContent(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "Müfredat Modülleri",
+                    text = strings.academyCurriculumModules,
                     style = MaterialTheme.typography.titleLarge,
                     color = MaterialTheme.colorScheme.onBackground
                 )
                 Text(
-                    text = "${filteredLessons.size} ders",
+                    text = strings.academyLessonCount(filteredLessons.size),
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
@@ -500,11 +501,11 @@ private fun AcademyCatalogContent(
                             modifier = Modifier.size(30.dp)
                         )
                         Text(
-                            text = "Eşleşen ders bulunamadı",
+                            text = strings.academyNoMatch,
                             style = MaterialTheme.typography.titleMedium
                         )
                         Text(
-                            text = "Farklı bir anahtar kelime deneyin veya tüm kategorileri seçin.",
+                            text = strings.academyNoMatchHint,
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -613,7 +614,7 @@ private fun LessonCard(
                     if (isCompleted) {
                         Icon(
                             imageVector = Icons.Filled.CheckCircle,
-                            contentDescription = "Tamamlandı",
+                            contentDescription = strings.academyCompleted,
                             tint = sqlColors.success,
                             modifier = Modifier.size(20.dp)
                         )
@@ -640,12 +641,12 @@ private fun LessonCard(
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     StatusPill(
-                        text = lesson.category.displayName,
+                        text = lesson.category.displayName(strings),
                         containerColor = MaterialTheme.colorScheme.surfaceVariant,
                         contentColor = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     StatusPill(
-                        text = lesson.difficulty.label,
+                        text = lesson.difficulty.label(strings),
                         containerColor = diffBg,
                         contentColor = diffFg
                     )
@@ -679,7 +680,7 @@ private fun LessonCard(
                             modifier = Modifier.size(13.dp)
                         )
                         Text(
-                            text = "${lesson.readMinutes} dk",
+                            text = strings.academyReadMinutes(lesson.readMinutes),
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
@@ -687,7 +688,7 @@ private fun LessonCard(
                         )
                     }
                     Text(
-                        text = "${lesson.examples.size} canlı örnek",
+                        text = strings.academyLiveExamples(lesson.examples.size),
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.primary,
                         maxLines = 1,
@@ -698,7 +699,7 @@ private fun LessonCard(
 
             Icon(
                 imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-                contentDescription = "Dersi aç",
+                contentDescription = strings.academyOpenLesson,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(17.dp)
             )
@@ -737,12 +738,12 @@ private fun LessonReaderScreen(
                 ) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = "Müfredata dön"
+                        contentDescription = strings.academyBackToCurriculum
                     )
                 }
                 Column(modifier = Modifier.weight(1f).padding(horizontal = 6.dp)) {
                     Text(
-                        text = "Ders ${lesson.orderNumber.toString().padStart(2, '0')} • ${lesson.category.displayName}",
+                        text = strings.academyLessonCounter(lesson.orderNumber.toString().padStart(2, '0'), lesson.category.displayName(strings)),
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.primary,
                         maxLines = 1,
@@ -763,7 +764,7 @@ private fun LessonReaderScreen(
                 ) {
                     Icon(
                         imageVector = if (isCompleted) Icons.Filled.CheckCircle else Icons.Outlined.CheckCircle,
-                        contentDescription = if (isCompleted) "Tamamlandı" else "Tamamlandı işaretle",
+                        contentDescription = if (isCompleted) strings.academyCompleted else strings.academyMarkCompleted,
                         tint = if (isCompleted) sqlColors.success else MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
@@ -787,12 +788,12 @@ private fun LessonReaderScreen(
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         StatusPill(
-                            text = lesson.difficulty.label,
+                            text = lesson.difficulty.label(strings),
                             containerColor = sqlColors.warningContainer,
                             contentColor = sqlColors.warning
                         )
                         StatusPill(
-                            text = "${lesson.readMinutes} dk okuma",
+                            text = strings.academyReadingTime(lesson.readMinutes),
                             containerColor = MaterialTheme.colorScheme.surfaceVariant,
                             contentColor = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -827,7 +828,7 @@ private fun LessonReaderScreen(
                             if (section.syntaxBlock != null) {
                                 SqlCodeCard(
                                     sql = section.syntaxBlock,
-                                    title = "Sözdizimi Kalıbı",
+                                    title = strings.academySyntaxPattern,
                                     syntaxHighlighting = settings.syntaxHighlighting,
                                     showLineNumbers = false,
                                     fontSizeSp = settings.editorFontSizeSp
@@ -863,7 +864,7 @@ private fun LessonReaderScreen(
 
             item {
                 Text(
-                    text = "Uygulamalı Örnek Kodlar",
+                    text = strings.academyWorkedExamples,
                     style = MaterialTheme.typography.titleLarge,
                     color = MaterialTheme.colorScheme.onBackground
                 )
@@ -897,7 +898,7 @@ private fun LessonReaderScreen(
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Text(
-                                text = "Beklenen Çıktı: ${example.expectedSummary}",
+                                text = "${strings.academyExpectedOutput}: ${example.expectedSummary}",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurface,
                                 modifier = Modifier.padding(12.dp)
@@ -927,7 +928,7 @@ private fun LessonReaderScreen(
                         )
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text(
-                                text = "Mühendislik İpucu",
+                                text = strings.academyEngineeringTip,
                                 style = MaterialTheme.typography.titleSmall,
                                 color = MaterialTheme.colorScheme.primary
                             )
@@ -969,7 +970,7 @@ private fun LessonReaderScreen(
                         )
                         Spacer(Modifier.width(6.dp))
                         Text(
-                            text = if (isCompleted) "Tamamlandı" else "Tamamla",
+                            text = if (isCompleted) strings.academyCompleted else strings.academyMarkCompleted,
                             maxLines = 1,
                             softWrap = false,
                             overflow = TextOverflow.Ellipsis
@@ -986,7 +987,7 @@ private fun LessonReaderScreen(
                                 .testTag("lesson_next_button")
                         ) {
                             Text(
-                                text = "Sonraki Ders",
+                                text = strings.academyNextLesson,
                                 maxLines = 1,
                                 softWrap = false,
                                 overflow = TextOverflow.Ellipsis

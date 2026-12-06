@@ -1,17 +1,33 @@
 package com.aegissoft.sqlforeveryone.data.curriculum
 
-enum class LessonCategory(val displayName: String) {
-    ALL("Tümü"),
-    TEMEL("Temel SQL"),
-    SORGULAMA("Sorgulama"),
-    TASARIM("Şema & DDL"),
-    ILERI("İleri VTYS")
+import com.aegissoft.sqlforeveryone.i18n.AppStrings
+
+enum class LessonCategory {
+    ALL,
+    TEMEL,
+    SORGULAMA,
+    TASARIM,
+    ILERI;
+
+    fun displayName(strings: AppStrings): String = when (this) {
+        ALL -> strings.categoryAll
+        TEMEL -> strings.categoryBasics
+        SORGULAMA -> strings.categoryQuerying
+        TASARIM -> strings.categoryDesign
+        ILERI -> strings.categoryAdvanced
+    }
 }
 
-enum class DifficultyLevel(val label: String) {
-    KOLAY("Temel"),
-    ORTA("Orta"),
-    ZOR("İleri")
+enum class DifficultyLevel {
+    KOLAY,
+    ORTA,
+    ZOR;
+
+    fun label(strings: AppStrings): String = when (this) {
+        KOLAY -> strings.difficultyEasy
+        ORTA -> strings.difficultyMedium
+        ZOR -> strings.difficultyHard
+    }
 }
 
 data class LessonSection(

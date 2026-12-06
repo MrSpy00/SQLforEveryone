@@ -12,7 +12,10 @@ build/
 
 # Local configuration and secrets — never commit
 local.properties
+keystore.properties
 .env
+.env.*
+!.env.example
 *.jks
 *.keystore
 !debug.keystore
@@ -22,3 +25,7 @@ local.properties
 !.idea/codeStyles/
 !.idea/inspectionProfiles/
 .DS_Store
+
+# JVM crash artifacts
+hs_err_pid*.log
+replay_pid*.log

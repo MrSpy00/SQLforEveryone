@@ -22,6 +22,10 @@ import com.aegissoft.sqlforeveryone.engine.SqlColumnType
 import com.aegissoft.sqlforeveryone.engine.SqlExecutionResult
 import com.aegissoft.sqlforeveryone.engine.SqlSecurityGuard
 import com.aegissoft.sqlforeveryone.engine.TableSchemaInfo
+import com.aegissoft.sqlforeveryone.i18n.AppStrings
+import com.aegissoft.sqlforeveryone.i18n.Language
+import com.aegissoft.sqlforeveryone.i18n.TrStrings
+import com.aegissoft.sqlforeveryone.i18n.stringsFor
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -31,12 +35,12 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-enum class AppTab(val label: String) {
-    ACADEMY("Akademi"),
-    GENERATOR("Üreteç"),
-    STUDIO("SQL"),
-    PRACTICE("Test"),
-    SETTINGS("Ayarlar")
+enum class AppTab {
+    ACADEMY,
+    GENERATOR,
+    STUDIO,
+    PRACTICE,
+    SETTINGS
 }
 
 data class GeneratorUiState(
@@ -72,9 +76,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private val repository = AppRepository(application)
 
-    val lessons: List<LessonItem> = repository.lessons
-    val quizzes: List<TopicQuiz> = repository.quizzes
-    val challenges: List<SqlChallenge> = repository.challenges
+    private val _language = MutableStateFlow(Language.TURKISH)
+    val language: StateFlow<Language> = _language.asStateFlow()
+
+    val lessons: List<LessonItem> get() = repository.lessonsFor(_language.value)
+    val quizzes: List<TopicQuiz> get() = repository.quizzesFor(_language.value)
+    val challenges: List<SqlChallenge> get() = repository.challengesFor(_language.value)
+
+    private val _strings = MutableStateFlow<AppStrings>(TrStrings)
+    val strings: StateFlow<AppStrings> = _strings.asStateFlow()
 
     val settings: StateFlow<UserSettings> = repository.settingsFlow.stateIn(
         scope = viewModelScope,
@@ -125,8 +135,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _snackbarMessage = MutableStateFlow<String?>(null)
     val snackbarMessage: StateFlow<String?> = _snackbarMessage.asStateFlow()
-
     init {
+        viewModelScope.launch {
+            repository.settingsFlow.collect { s ->
+                if (_language.value != s.language) {
+                    _language.value = s.language
+                    _strings.value = stringsFor(s.language)
+                }
+            }
+        }
         val defaultCols = repository.buildGeneratorDefaultColumns(
             domain = GeneratorDomain.UNIVERSITE,
             numericCount = 3,
@@ -135,6 +152,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _generatorState.update { it.copy(columns = defaultCols) }
         refreshSandboxTables()
     }
+
 
     fun selectTab(tab: AppTab) {
         _currentTab.value = tab
@@ -164,8 +182,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             repository.toggleLessonCompletion(lessonId, currentlyCompleted)
             emitMessage(
-                if (currentlyCompleted) "Ders tamamlandı işareti kaldırıldı."
-                else "Ders tamamlandı olarak kaydedildi."
+                if (currentlyCompleted) _strings.value.msgLessonUnmarked
+                else _strings.value.msgLessonMarked
             )
         }
     }
@@ -217,7 +235,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val sql = _challengeState.value.userSql
         viewModelScope.launch {
             _challengeState.update { it.copy(isVerifying = true) }
-            val result = repository.verifyAndRecordChallenge(challenge, sql)
+            val result = repository.verifyAndRecordChallenge(challenge, sql, _strings.value)
             _challengeState.update {
                 it.copy(
                     isVerifying = false,
@@ -225,7 +243,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 )
             }
             if (result.passed) {
-                emitMessage("Görev başarıyla doğrulandı ve tamamlandı.")
+                emitMessage(_strings.value.msgChallengeVerified)
             }
         }
     }
@@ -268,6 +286,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 sql = sql,
                 maxRows = currentSettings.maxResultRows,
                 safeMode = currentSettings.safeQueryGuard,
+                strings = _strings.value,
                 bypassConfirmation = bypassConfirmation
             )
             when (result) {
@@ -306,7 +325,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun clearQueryHistory() {
         viewModelScope.launch {
             repository.clearQueryHistory()
-            emitMessage("Sorgu geçmişi temizlendi.")
+            emitMessage(_strings.value.msgHistoryCleared)
         }
     }
 
@@ -414,7 +433,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
         viewModelScope.launch {
             _generatorState.update { it.copy(isGenerating = true, validationError = null) }
-            val result = repository.generateAutomaticDatabase(config)
+            val result = repository.generateAutomaticDatabase(config, _strings.value)
             result.fold(
                 onSuccess = { generated ->
                     _generatorState.update {
@@ -425,13 +444,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         )
                     }
                     refreshSandboxTables()
-                    emitMessage("'${generated.tableName}' tablosu ${generated.rowCount} örnek kayıt ile oluşturuldu.")
+                    emitMessage(_strings.value.msgTableCreated(generated.tableName, generated.rowCount))
                 },
                 onFailure = { err ->
                     _generatorState.update {
                         it.copy(
                             isGenerating = false,
-                            validationError = err.message ?: "Veritabanı oluşturulamadı."
+                            validationError = err.message ?: _strings.value.msgDatabaseCreateFailed
                         )
                     }
                 }
@@ -448,7 +467,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     else state
                 }
                 refreshSandboxTables()
-                emitMessage("'$tableName' tablosu sandbox alanından kaldırıldı.")
+                emitMessage(_strings.value.msgTableDeleted(tableName))
             }
         }
     }
@@ -456,6 +475,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     // --- Settings & Resets ---
 
     fun setThemeMode(mode: ThemeMode) = viewModelScope.launch { repository.setThemeMode(mode) }
+    fun setLanguage(language: Language) = viewModelScope.launch { repository.setLanguage(language) }
     fun setEditorFontSize(sizeSp: Int) = viewModelScope.launch { repository.setEditorFontSize(sizeSp) }
     fun setSyntaxHighlighting(enabled: Boolean) = viewModelScope.launch { repository.setSyntaxHighlighting(enabled) }
     fun setShowLineNumbers(enabled: Boolean) = viewModelScope.launch { repository.setShowLineNumbers(enabled) }
@@ -470,14 +490,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             _generatorState.update { it.copy(lastResult = null) }
             _studioState.update { it.copy(executionResult = null) }
             refreshSandboxTables()
-            emitMessage("SQLite çalışma alanı fabrika örnek tablolarıyla sıfırlandı.")
+            emitMessage(_strings.value.msgSandboxReset)
         }
     }
 
     fun resetAllProgress() {
         viewModelScope.launch {
             repository.resetLearningProgress()
-            emitMessage("Ders, sınav ve görev ilerlemesi sıfırlandı.")
+            emitMessage(_strings.value.msgProgressReset)
         }
     }
 

@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 360" width="1200" height="360" role="img" aria-label="SQLforEveryone">
+  <defs>
+    <radialGradient id="glow" cx="26%" cy="40%" r="70%">
+      <stop offset="0%" stop-color="#18301F"/>
+      <stop offset="52%" stop-color="#0C1611"/>
+      <stop offset="100%" stop-color="#080C0A"/>
+    </radialGradient>
+    <linearGradient id="hair" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#4ADE80" stop-opacity="0"/>
+      <stop offset="30%" stop-color="#4ADE80" stop-opacity="0.3"/>
+      <stop offset="70%" stop-color="#4ADE80" stop-opacity="0.3"/>
+      <stop offset="100%" stop-color="#4ADE80" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+
+  <rect width="1200" height="360" fill="#080C0A"/>
+  <rect width="1200" height="360" fill="url(#glow)"/>
+
+  <!-- Database cylinder. Solid strokes: a gradient cannot paint a zero-width bounding box. -->
+  <g fill="none" stroke="#4ADE80" stroke-width="7" stroke-linecap="round">
+    <ellipse cx="104" cy="118" rx="52" ry="19"/>
+    <path d="M52 118 V236"/>
+    <path d="M156 118 V236"/>
+    <path d="M52 236 A52 19 0 0 0 156 236"/>
+    <path d="M52 177 A52 19 0 0 0 156 177" stroke="#22C55E" stroke-opacity="0.42" stroke-width="4"/>
+  </g>
+
+  <!-- Caret: the accent that turns a stored database into a live query -->
+  <path d="M174 158 H214 A9 9 0 0 1 223 167 A9 9 0 0 1 214 176 H174 A9 9 0 0 1 165 167 A9 9 0 0 1 174 158 Z" fill="#86EFAC"/>
+  <path d="M186 188 H199 A3 3 0 0 1 202 191 V224 A3 3 0 0 1 199 227 H186 A3 3 0 0 1 183 224 V191 A3 3 0 0 1 186 188 Z" fill="#4ADE80"/>
+
+  <!-- Wordmark -->
+  <g font-family="'Space Grotesk', 'Segoe UI', Helvetica, Arial, sans-serif">
+    <text x="272" y="152" font-size="76" font-weight="700" fill="#F2F7F4" letter-spacing="-2">SQL<tspan fill="#4ADE80">for</tspan>Everyone</text>
+    <text x="275" y="202" font-size="24" font-weight="500" fill="#93AA9D" letter-spacing="0.4">Offline SQL &amp; database systems learning</text>
+    <text x="275" y="236" font-size="24" font-weight="500" fill="#61796B" letter-spacing="0.4">Çevrimdışı SQL ve VTYS öğrenme platformu</text>
+  </g>
+
+  <path d="M275 268 H1060" stroke="url(#hair)" stroke-width="1"/>
+
+  <g font-family="'JetBrains Mono', Consolas, monospace" font-size="14" fill="#61796B" letter-spacing="1.1">
+    <text x="275" y="298">v0.1.0</text>
+    <circle cx="352" cy="293" r="2.5" fill="#2C4438"/>
+    <text x="372" y="298">ANDROID 7.0+</text>
+    <circle cx="510" cy="293" r="2.5" fill="#2C4438"/>
+    <text x="530" y="298">KOTLIN · COMPOSE · ROOM</text>
+    <circle cx="742" cy="293" r="2.5" fill="#2C4438"/>
+    <text x="762" y="298" fill="#4ADE80">NO NETWORK REQUIRED</text>
+  </g>
+</svg>

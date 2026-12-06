@@ -50,6 +50,8 @@ import androidx.compose.ui.unit.sp
 import com.aegissoft.sqlforeveryone.ui.theme.LocalReducedMotion
 import com.aegissoft.sqlforeveryone.ui.theme.LocalSqlColors
 import com.aegissoft.sqlforeveryone.ui.theme.PlusJakartaSansFamily
+import com.aegissoft.sqlforeveryone.i18n.label
+import com.aegissoft.sqlforeveryone.i18n.strings
 import com.aegissoft.sqlforeveryone.viewmodel.AppTab
 
 data class FloatingDockItem(
@@ -73,6 +75,7 @@ fun FloatingBottomDock(
     val sqlColors = LocalSqlColors.current
     val reducedMotion = LocalReducedMotion.current
     val haptic = LocalHapticFeedback.current
+    val strings = strings
     val selectedIndex = items.indexOfFirst { it.tab == selectedTab }.coerceAtLeast(0)
 
     Box(
@@ -193,7 +196,7 @@ fun FloatingBottomDock(
                             ) {
                                 Icon(
                                     imageVector = item.icon,
-                                    contentDescription = item.tab.label,
+                                    contentDescription = item.tab.label(strings),
                                     tint = contentColor,
                                     modifier = Modifier
                                         .offset(y = iconOffsetY)
@@ -204,7 +207,7 @@ fun FloatingBottomDock(
                                         }
                                 )
                                 Text(
-                                    text = item.tab.label,
+                                    text = item.tab.label(strings),
                                     fontFamily = PlusJakartaSansFamily,
                                     fontSize = 10.5.sp,
                                     lineHeight = 12.sp,

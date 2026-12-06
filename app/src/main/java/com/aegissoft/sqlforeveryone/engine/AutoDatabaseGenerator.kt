@@ -1,22 +1,13 @@
 package com.aegissoft.sqlforeveryone.engine
 
 import android.content.ContentValues
+import com.aegissoft.sqlforeveryone.i18n.AppStrings
+import com.aegissoft.sqlforeveryone.i18n.EnStrings
+import com.aegissoft.sqlforeveryone.i18n.Language
+import com.aegissoft.sqlforeveryone.i18n.TrStrings
 import java.util.Locale
 import kotlin.math.roundToInt
 import kotlin.random.Random
-
-enum class GeneratorDomain(
-    val displayName: String,
-    val defaultTablePrefix: String,
-    val description: String
-) {
-    UNIVERSITE("Üniversite", "akademi_tablo", "Öğrenci, not, kredi ve bölüm kayıtları"),
-    E_TICARET("E-Ticaret", "magaza_urunler", "Fiyat, stok, puan, ürün ve kategori verileri"),
-    KUTUPHANE("Kütüphane", "kutuphane_arsiv", "Sayfa, baskı yılı, kitap, yazar ve raf kayıtları"),
-    SAGLIK("Sağlık", "klinik_kayitlar", "Yaş, nabız, tansiyon, hasta ve poliklinik verileri"),
-    KURUMSAL("Kurumsal İK", "personel_tablo", "Maaş, kıdem, performans, çalışan ve departmanlar"),
-    OZEL("Özel Şema", "ozel_veritabani", "Genel amaçlı sayısal ve metinsel sütun şeması")
-}
 
 enum class SqlColumnType(val sqlName: String, val isNumeric: Boolean) {
     INTEGER("INTEGER", true),
@@ -100,42 +91,45 @@ class AutoDatabaseGenerator(private val sandboxEngine: SqlSandboxEngine) {
         return specs
     }
 
-    fun validateConfig(config: AutoDbGenerationConfig): String? {
+    fun validateConfig(config: AutoDbGenerationConfig, strings: AppStrings = TrStrings): String? {
         val tableError = SqlSecurityGuard.validateIdentifier(config.tableName)
-        if (tableError != null) return "Tablo adı geçersiz: $tableError"
+        if (tableError != null) return strings.errInvalidTableName(tableError)
         if (config.tableName.lowercase(Locale.US) in SqlSandboxEngine.BUILT_IN_TABLES) {
-            return "'${config.tableName}' yerleşik eğitim tablosudur. Farklı bir tablo adı belirleyin."
+            return strings.errBuiltinTable(config.tableName)
         }
         if (config.numericColumnCount + config.textColumnCount < 1) {
-            return "En az 1 sayısal veya metinsel alan seçmelisiniz."
+            return strings.errNeedOneField
         }
         if (config.columns.isEmpty()) {
-            return "Sütun tanımları boş olamaz."
+            return strings.errEmptyColumns
         }
         if (config.rowCount !in 1..200) {
-            return "Örnek satır adedi 1 ile 200 arasında olmalıdır."
+            return strings.errRowRange
         }
         val seen = mutableSetOf("id")
         for (col in config.columns) {
             val err = SqlSecurityGuard.validateIdentifier(col.name)
-            if (err != null) return "Sütun '${col.name}' geçersiz: $err"
+            if (err != null) return strings.errInvalidColumn(col.name, err)
             val lower = col.name.lowercase(Locale.US)
             if (!seen.add(lower)) {
-                return "Yinelenen sütun adı tespit edildi: '${col.name}' (id sütunu otomatik eklenir)."
+                return strings.errDuplicateColumn(col.name)
             }
         }
         return null
     }
 
-    suspend fun generateDatabase(config: AutoDbGenerationConfig): Result<GeneratedDatabaseResult> {
-        val validationError = validateConfig(config)
+    suspend fun generateDatabase(
+        config: AutoDbGenerationConfig,
+        strings: AppStrings = TrStrings
+    ): Result<GeneratedDatabaseResult> {
+        val validationError = validateConfig(config, strings)
         if (validationError != null) {
             return Result.failure(IllegalArgumentException(validationError))
         }
 
         val createSql = buildCreateTableSql(config.tableName, config.columns)
         val numericTemplates = numericTemplatesFor(config.domain)
-        val textTemplates = textTemplatesFor(config.domain)
+        val textTemplates = textTemplatesFor(config.domain, strings.language)
         val rng = Random(System.currentTimeMillis())
 
         val contentValuesList = mutableListOf<ContentValues>()
@@ -292,7 +286,58 @@ class AutoDatabaseGenerator(private val sandboxEngine: SqlSandboxEngine) {
         )
     }
 
-    private fun textTemplatesFor(domain: GeneratorDomain): List<TextTemplate> = when (domain) {
+    private fun textTemplatesFor(domain: GeneratorDomain, language: Language = Language.TURKISH): List<TextTemplate> =
+        if (language == Language.ENGLISH) textTemplatesEn(domain) else textTemplatesTr(domain)
+
+    private fun textTemplatesEn(domain: GeneratorDomain): List<TextTemplate> = when (domain) {
+        GeneratorDomain.UNIVERSITE -> listOf(
+            TextTemplate("ad_soyad", listOf("Ethan Brooks", "Zoe Bennett", "Marcus Reed", "Irene Wells", "Kevin Chase", "Dora Hayes", "Evan Ortiz", "Sue Larson", "Matt Shore", "Ella Kane")),
+            TextTemplate("bolum", listOf("Software Engineering", "Computer Engineering", "Data Science", "Artificial Intelligence Engineering", "Management Information Systems")),
+            TextTemplate("sehir", listOf("Boston", "Austin", "Seattle", "Denver", "Chicago", "San Diego", "Portland", "Dallas")),
+            TextTemplate("danisman", listOf("Dr. Howard Miles", "Prof. Alice Ashton", "Assoc. Mark Cole", "Dr. Dana Kurt", "Prof. Cecil Platt")),
+            TextTemplate("burs_durumu", listOf("Full Scholarship", "50% Scholarship", "Merit Scholarship", "State Quota")),
+            TextTemplate("donem", listOf("Fall 2026", "Spring 2026", "Summer School 2026"))
+        )
+        GeneratorDomain.E_TICARET -> listOf(
+            TextTemplate("urun_adi", listOf("Mechanical Keyboard", "4K IPS Monitor", "NVMe M.2 SSD", "Wireless Headphones", "Aluminum Laptop Stand", "USB-C Hub", "Ergonomic Mouse", "1080p Webcam", "Smart Desk Lamp", "750W Power Supply")),
+            TextTemplate("kategori", listOf("Hardware", "Storage", "Peripherals", "Audio Systems", "Accessories", "Networking")),
+            TextTemplate("marka", listOf("aegisTech", "NordicCore", "VertexLab", "ApexLine", "ChronoGear", "PulseWorks")),
+            TextTemplate("depo_sehri", listOf("Boston", "Austin", "Seattle", "Denver", "Chicago")),
+            TextTemplate("durum", listOf("In Stock", "Fast Shipping", "Last Units", "Pre-Order")),
+            TextTemplate("tedarikci", listOf("Northline Supply", "Harbor Systems", "Westgate Tech", "Capital Logistics"))
+        )
+        GeneratorDomain.KUTUPHANE -> listOf(
+            TextTemplate("kitap_adi", listOf("Foundations of Database Systems", "Clean Code Architecture", "Distributed Data Engineering", "Algorithm Design Principles", "Relational Algebra and SQL", "Modern Operating Systems", "Software Security Guide", "Network Protocols Atlas")),
+            TextTemplate("yazar", listOf("Dr. Selim Karaca", "Prof. Nina Ellis", "Howard Sloane", "Carol Blake", "Owen Yarrow", "Melvin Tasker")),
+            TextTemplate("tur", listOf("Computer Science", "Databases", "Software Engineering", "Systems Architecture", "Data Science")),
+            TextTemplate("dil", listOf("English", "German", "French")),
+            TextTemplate("yayinevi", listOf("Academy Press", "Technical Bookstore", "Science Publishing", "Engineering Press")),
+            TextTemplate("durum", listOf("On Shelf", "Checked Out", "Reserved"))
+        )
+        GeneratorDomain.SAGLIK -> listOf(
+            TextTemplate("hasta_adi", listOf("Adam Foster", "Fiona Yates", "Michael Cross", "Alice Dawson", "Martin Shine", "Helen Ashton", "Alan Porter", "Zara Keene")),
+            TextTemplate("poliklinik", listOf("Internal Medicine", "Cardiology", "Neurology", "Orthopedics", "Ophthalmology", "Otolaryngology")),
+            TextTemplate("hekim", listOf("Dr. Steven Ash", "Prof. Dr. Melinda Ackers", "Assoc. Dr. Barry Ussher", "Dr. Yara Tune")),
+            TextTemplate("kan_grubu", listOf("A Rh+", "B Rh+", "0 Rh+", "AB Rh+", "A Rh-", "0 Rh-")),
+            TextTemplate("randevu_durumu", listOf("Completed", "Confirmed", "Awaiting Review"))
+        )
+        GeneratorDomain.KURUMSAL -> listOf(
+            TextTemplate("calisan_adi", listOf("Oscar Klein", "Grace Tolan", "Simon Acker", "Toby Isher", "Victor Gale", "Cora Yule", "Troy Eren", "Eva Soden")),
+            TextTemplate("departman", listOf("Software Development", "Data Engineering", "Cybersecurity", "Product Management", "Cloud Infrastructure", "Quality Assurance")),
+            TextTemplate("unvan", listOf("Senior Engineer", "Backend Developer", "Database Administrator", "Mobile Developer", "Systems Architect")),
+            TextTemplate("ofis", listOf("Boston Tech Park", "Austin Campus", "Seattle Hub", "Remote Hybrid")),
+            TextTemplate("calisma_tipi", listOf("Full Time", "Hybrid", "Remote"))
+        )
+        GeneratorDomain.OZEL -> listOf(
+            TextTemplate("baslik", listOf("Alpha Record", "Beta Record", "Gamma Record", "Delta Record", "Epsilon Record", "Zeta Record", "Sigma Record", "Omega Record")),
+            TextTemplate("kategori", listOf("Group A", "Group B", "Group C", "Group D")),
+            TextTemplate("durum", listOf("Active", "Pending", "Approved", "Archived")),
+            TextTemplate("konum", listOf("Boston", "Austin", "Seattle", "Chicago", "Denver")),
+            TextTemplate("aciklama", listOf("Auto-generated sample text data", "Standard record for test queries", "Sample relational analysis row"))
+        )
+    }
+
+    private fun textTemplatesTr(domain: GeneratorDomain): List<TextTemplate> = when (domain) {
         GeneratorDomain.UNIVERSITE -> listOf(
             TextTemplate("ad_soyad", listOf("Emirhan Kaya", "Zeynep Aktaş", "Burak Demir", "İrem Yılmaz", "Kerem Çelik", "Duru Aydın", "Efe Öztürk", "Sude Arslan", "Mert Şahin", "Elif Koç")),
             TextTemplate("bolum", listOf("Yazılım Mühendisliği", "Bilgisayar Mühendisliği", "Veri Bilimi", "Yapay Zeka Mühendisliği", "Yönetim Bilişim Sistemleri")),

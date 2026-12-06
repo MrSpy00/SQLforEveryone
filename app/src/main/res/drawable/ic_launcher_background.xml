@@ -1,5 +1,25 @@
 <?xml version="1.0" encoding="utf-8"?>
-<shape xmlns:android="http://schemas.android.com/apk/res/android"
-    android:shape="rectangle">
-    <solid android:color="@color/launcher_background" />
-</shape>
+<!-- SQLforEveryone adaptive icon background: deep near-black plate with a subtle
+     green vignette so the mark reads as drawn on black in every launcher mask. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#080C0A"
+        android:pathData="M0,0h108v108h-108z" />
+    <path
+        android:pathData="M0,0h108v108h-108z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="radial"
+                android:centerX="54"
+                android:centerY="50"
+                android:gradientRadius="62"
+                android:startColor="#1B3A2A"
+                android:endColor="#080C0A" />
+        </aapt:attr>
+    </path>
+</vector>

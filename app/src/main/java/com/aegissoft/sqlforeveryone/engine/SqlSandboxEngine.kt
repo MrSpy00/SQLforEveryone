@@ -7,6 +7,8 @@ import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import android.os.SystemClock
 import androidx.core.database.sqlite.transaction
+import com.aegissoft.sqlforeveryone.i18n.AppStrings
+import com.aegissoft.sqlforeveryone.i18n.TrStrings
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.util.Locale
@@ -102,19 +104,20 @@ class SqlSandboxEngine(context: Context) : SQLiteOpenHelper(
         rawSql: String,
         maxRows: Int = 200,
         safeModeEnabled: Boolean = true,
+        strings: AppStrings = TrStrings,
         bypassConfirmation: Boolean = false
     ): SqlExecutionResult = withContext(Dispatchers.IO) {
         if (!bypassConfirmation) {
             when (val decision = SqlSecurityGuard.inspectQuery(rawSql, safeModeEnabled)) {
                 is SqlSecurityGuard.GuardDecision.Blocked -> {
                     return@withContext SqlExecutionResult.ErrorResult(
-                        title = "Güvenlik Koruması",
-                        detail = decision.reason,
-                        hint = "Korumalı SQLite alanında yalnızca güvenli sorgu ve şema işlemleri çalıştırılabilir."
+                        title = strings.studioSecurityTitle,
+                        detail = decision.reason(strings),
+                        hint = strings.studioSecurityHint
                     )
                 }
                 is SqlSecurityGuard.GuardDecision.RequiresConfirmation -> {
-                    return@withContext SqlExecutionResult.ConfirmationRequired(decision.warning)
+                    return@withContext SqlExecutionResult.ConfirmationRequired(decision.warning(strings))
                 }
                 SqlSecurityGuard.GuardDecision.Allowed -> Unit
             }
@@ -123,8 +126,8 @@ class SqlSandboxEngine(context: Context) : SQLiteOpenHelper(
             val hardCheck = SqlSecurityGuard.inspectQuery(rawSql, safeModeEnabled = false)
             if (hardCheck is SqlSecurityGuard.GuardDecision.Blocked) {
                 return@withContext SqlExecutionResult.ErrorResult(
-                    title = "Güvenlik Koruması",
-                    detail = hardCheck.reason
+                    title = strings.studioSecurityTitle,
+                    detail = hardCheck.reason(strings)
                 )
             }
         }
@@ -132,8 +135,8 @@ class SqlSandboxEngine(context: Context) : SQLiteOpenHelper(
         val statements = splitSqlStatements(rawSql)
         if (statements.isEmpty()) {
             return@withContext SqlExecutionResult.ErrorResult(
-                title = "Boş Sorgu",
-                detail = "Çalıştırılacak geçerli bir SQL ifadesi bulunamadı."
+                title = strings.studioEmptyQueryTitle,
+                detail = strings.studioEmptyQueryDetail
             )
         }
 
@@ -166,19 +169,19 @@ class SqlSandboxEngine(context: Context) : SQLiteOpenHelper(
                     totalAffected += changes
                     val elapsed = (SystemClock.elapsedRealtime() - startMs).coerceAtLeast(1L)
                     lastResult = SqlExecutionResult.CommandResult(
-                        message = buildCommandSummary(upper, changes),
+                        message = buildCommandSummary(upper, changes, strings),
                         affectedRows = totalAffected,
                         executionTimeMs = elapsed
                     )
                 }
             }
             lastResult ?: SqlExecutionResult.CommandResult(
-                message = "Sorgu başarıyla tamamlandı.",
+                message = strings.sandboxSuccess,
                 affectedRows = 0,
                 executionTimeMs = (SystemClock.elapsedRealtime() - startMs).coerceAtLeast(1L)
             )
         } catch (e: Exception) {
-            formatSqliteError(e.message ?: "Bilinmeyen SQLite hatası.")
+            formatSqliteError(e.message ?: strings.sandboxUnknownError, strings)
         }
     }
 
@@ -206,14 +209,19 @@ class SqlSandboxEngine(context: Context) : SQLiteOpenHelper(
         tables
     }
 
-    suspend fun previewTable(tableName: String, limit: Int = 50): SqlExecutionResult = withContext(Dispatchers.IO) {
+    suspend fun previewTable(
+        tableName: String,
+        limit: Int = 50,
+        strings: AppStrings = TrStrings
+    ): SqlExecutionResult = withContext(Dispatchers.IO) {
         if (SqlSecurityGuard.validateIdentifier(tableName) != null) {
-            return@withContext SqlExecutionResult.ErrorResult("Geçersiz Tablo Adı", "Tablo adı güvenlik doğrulamasından geçemedi.")
+            return@withContext SqlExecutionResult.ErrorResult(strings.guardInvalidTableTitle, strings.guardInvalidTableDetail)
         }
         executeSql(
             rawSql = "SELECT * FROM \"$tableName\" LIMIT ${limit.coerceIn(1, 200)};",
             maxRows = limit,
-            safeModeEnabled = false
+            safeModeEnabled = false,
+            strings = strings
         )
     }
 
@@ -249,14 +257,15 @@ class SqlSandboxEngine(context: Context) : SQLiteOpenHelper(
     suspend fun verifyChallengeQuery(
         userSql: String,
         referenceSql: String,
-        orderSensitive: Boolean
+        orderSensitive: Boolean,
+        strings: AppStrings = TrStrings
     ): ChallengeVerificationResult = withContext(Dispatchers.IO) {
         val guard = SqlSecurityGuard.inspectQuery(userSql, safeModeEnabled = false)
         if (guard is SqlSecurityGuard.GuardDecision.Blocked) {
             return@withContext ChallengeVerificationResult(
                 passed = false,
-                feedback = guard.reason,
-                userResult = SqlExecutionResult.ErrorResult("Güvenlik Koruması", guard.reason)
+                feedback = guard.reason(strings),
+                userResult = SqlExecutionResult.ErrorResult(strings.studioSecurityTitle, guard.reason(strings))
             )
         }
 
@@ -265,10 +274,10 @@ class SqlSandboxEngine(context: Context) : SQLiteOpenHelper(
         if (!upper.startsWith("SELECT") && !upper.startsWith("WITH")) {
             return@withContext ChallengeVerificationResult(
                 passed = false,
-                feedback = "Sorgu görevleri veri sorgulama odaklıdır; SELECT veya WITH ifadesi ile başlamalıdır.",
+                feedback = strings.challengeSelectOnlyFeedback,
                 userResult = SqlExecutionResult.ErrorResult(
-                    title = "Yalnızca SELECT Sorgusu",
-                    detail = "Görev doğrulaması için bir SELECT sorgusu yazın."
+                    title = strings.challengeSelectOnlyTitle,
+                    detail = strings.challengeSelectOnlyDetail
                 )
             )
         }
@@ -292,7 +301,7 @@ class SqlSandboxEngine(context: Context) : SQLiteOpenHelper(
                     )
                 }
             } catch (e: Exception) {
-                val err = formatSqliteError(e.message ?: "SQLite çalıştırma hatası")
+                val err = formatSqliteError(e.message ?: strings.sandboxErrorPrefix, strings)
                 return@withContext ChallengeVerificationResult(
                     passed = false,
                     feedback = err.detail,
@@ -313,11 +322,18 @@ class SqlSandboxEngine(context: Context) : SQLiteOpenHelper(
             }
 
             val feedback = when {
-                rowsMatch -> "Tebrikler! Sorgunuz beklenen ${expected.rows.size} satırlık sonuç kümesiyle birebir eşleşti."
-                !colsMatch -> "Dönen sütun sayısı uyuşmuyor. Beklenen: ${expected.columns.size} sütun (${expected.columns.joinToString(", ")}), sizin sonucunuz: ${actual.columns.size} sütun."
-                actual.rows.size != expected.rows.size -> "Satır sayısı eşleşmedi. Beklenen: ${expected.rows.size} satır, dönen: ${actual.rows.size} satır. WHERE veya GROUP BY koşullarınızı kontrol edin."
-                orderSensitive -> "Satır verileri yakın ancak sıralama (ORDER BY) veya sütun sırası beklenenle uyuşmuyor."
-                else -> "Satır değerleri beklenen sonuçla eşleşmiyor. Filtreleme veya hesaplama ifadelerinizi gözden geçirin."
+                rowsMatch -> strings.verifyMatched(expected.rows.size)
+                !colsMatch -> strings.verifyColumnMismatch(
+                    expected.columns.size,
+                    expected.columns.joinToString(", "),
+                    actual.columns.size
+                )
+                actual.rows.size != expected.rows.size -> strings.verifyRowMismatch(
+                    expected.rows.size,
+                    actual.rows.size
+                )
+                orderSensitive -> strings.verifyOrderMismatch
+                else -> strings.verifyValueMismatch
             }
 
             ChallengeVerificationResult(
@@ -430,35 +446,28 @@ class SqlSandboxEngine(context: Context) : SQLiteOpenHelper(
         )
     }
 
-    private fun buildCommandSummary(upperSql: String, changes: Int): String = when {
-        upperSql.startsWith("INSERT") -> "INSERT işlemi tamamlandı. $changes yeni kayıt eklendi."
-        upperSql.startsWith("UPDATE") -> "UPDATE işlemi tamamlandı. $changes kayıt güncellendi."
-        upperSql.startsWith("DELETE") -> "DELETE işlemi tamamlandı. $changes kayıt silindi."
-        upperSql.startsWith("CREATE TABLE") -> "Yeni tablo şeması başarıyla oluşturuldu."
-        upperSql.startsWith("CREATE INDEX") -> "İndeks başarıyla oluşturuldu."
-        upperSql.startsWith("CREATE VIEW") -> "Görünüm (VIEW) başarıyla oluşturuldu."
-        upperSql.startsWith("ALTER TABLE") -> "Tablo yapısı başarıyla güncellendi."
-        upperSql.startsWith("DROP") -> "Veritabanı nesnesi başarıyla silindi."
-        else -> "SQL komutu başarıyla yürütüldü."
+    internal fun buildCommandSummary(upperSql: String, changes: Int, strings: AppStrings): String = when {
+        upperSql.startsWith("INSERT") -> strings.sandboxInsertSummary(changes)
+        upperSql.startsWith("UPDATE") -> strings.sandboxUpdated(changes)
+        upperSql.startsWith("DELETE") -> strings.sandboxDeleted(changes)
+        upperSql.startsWith("CREATE TABLE") -> strings.sandboxTableCreated
+        upperSql.startsWith("CREATE INDEX") -> strings.sandboxIndexCreated
+        upperSql.startsWith("CREATE VIEW") -> strings.sandboxViewCreated
+        upperSql.startsWith("ALTER TABLE") -> strings.sandboxTableAltered
+        upperSql.startsWith("DROP") -> strings.sandboxDropped
+        else -> strings.sandboxCommandOk
     }
 
-    private fun formatSqliteError(rawMessage: String): SqlExecutionResult.ErrorResult {
+    private fun formatSqliteError(rawMessage: String, strings: AppStrings): SqlExecutionResult.ErrorResult {
         val lower = rawMessage.lowercase(Locale.US)
         val (title, hint) = when {
-            lower.contains("no such table") -> "Tablo Bulunamadı" to
-                "Şema Gezgini'nden mevcut tablo adlarını (ör. ogrenciler, dersler, urunler) kontrol edin."
-            lower.contains("no such column") -> "Sütun Bulunamadı" to
-                "Yazdığınız sütun adını ilgili tablonun kolon listesiyle karşılaştırın."
-            lower.contains("syntax error") -> "Sözdizimi Hatası (Syntax Error)" to
-                "Eksik virgül, parantez, tırnak işareti veya yanlış SQL anahtar kelime sırası olabilir."
-            lower.contains("unique constraint failed") -> "Benzersizlik Kısıtlaması (UNIQUE)" to
-                "Aynı birincil anahtar veya benzersiz alan değerini tekrar eklemeye çalıştınız."
-            lower.contains("foreign key constraint failed") -> "Yabancı Anahtar Hatası (FOREIGN KEY)" to
-                "Referans verilen ana tabloda karşılık gelen kayıt mevcut değil."
-            lower.contains("not null constraint failed") -> "NOT NULL Kısıtlaması" to
-                "Zorunlu bir sütuna boş (NULL) değer atanmaya çalışıldı."
-            else -> "SQLite Çalıştırma Hatası" to
-                "Sorgunuzun tablo adlarını, veri tiplerini ve SQL sözdizimini gözden geçirin."
+            lower.contains("no such table") -> strings.errNoSuchTableTitle to strings.hintCheckSchemaExplorer
+            lower.contains("no such column") -> strings.errNoSuchColumnTitle to strings.errNoSuchColumnHint
+            lower.contains("syntax error") -> strings.errSyntaxTitle to strings.errSyntaxHint
+            lower.contains("unique constraint failed") -> strings.errUniqueTitle to strings.errUniqueHint
+            lower.contains("foreign key constraint failed") -> strings.errForeignKeyTitle to strings.errForeignKeyHint
+            lower.contains("not null constraint failed") -> strings.errNotNullTitle to strings.errNotNullHint
+            else -> strings.errGenericTitle to strings.errGenericHint
         }
         return SqlExecutionResult.ErrorResult(title = title, detail = rawMessage, hint = hint)
     }

@@ -1,42 +1,60 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- SQLforEveryone launcher mark.
+     A database cylinder drawn as green strokes, closed by a query caret to its right.
+     Geometry is centred on the 108dp adaptive-icon canvas and stays inside the 21..87dp safe zone. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
 
-    <!-- Amber database cylinder, optically centred inside the 72dp safe zone -->
+    <!-- Cylinder lid -->
     <path
-        android:fillColor="#F59E0B"
-        android:pathData="M54,26c-8.8,0 -16,3.1 -16,7s7.2,7 16,7 16,-3.1 16,-7 -7.2,-7 -16,-7z" />
+        android:pathData="M20,34 a22,8 0 1,0 44,0 a22,8 0 1,0 -44,0"
+        android:strokeColor="#4ADE80"
+        android:strokeWidth="4"
+        android:fillColor="#00000000" />
 
+    <!-- Left wall -->
     <path
-        android:fillColor="#00000000"
-        android:strokeColor="#F59E0B"
-        android:strokeWidth="3.4"
+        android:pathData="M20,34 V76"
+        android:strokeColor="#4ADE80"
+        android:strokeWidth="4"
         android:strokeLineCap="round"
-        android:pathData="M38,33v38c0,3.9 7.2,7 16,7s16,-3.1 16,-7V33" />
+        android:fillColor="#00000000" />
 
+    <!-- Right wall -->
     <path
-        android:fillColor="#00000000"
-        android:strokeColor="#F59E0B"
-        android:strokeWidth="3.4"
+        android:pathData="M64,34 V76"
+        android:strokeColor="#4ADE80"
+        android:strokeWidth="4"
         android:strokeLineCap="round"
-        android:pathData="M38,52c0,3.9 7.2,7 16,7s16,-3.1 16,-7" />
+        android:fillColor="#00000000" />
 
-    <!-- Terminal chevron: the "SQL prompt" mark -->
+    <!-- Base curve -->
     <path
-        android:fillColor="#00000000"
-        android:strokeColor="#FBBF24"
-        android:strokeWidth="3.4"
+        android:pathData="M20,76 A22,8 0 0 0 64,76"
+        android:strokeColor="#4ADE80"
+        android:strokeWidth="4"
         android:strokeLineCap="round"
-        android:strokeLineJoin="round"
-        android:pathData="M46,68.5l4.6,4.6 -4.6,4.6" />
+        android:fillColor="#00000000" />
 
+    <!-- Middle data ring -->
     <path
-        android:fillColor="#00000000"
-        android:strokeColor="#FBBF24"
-        android:strokeWidth="3.4"
+        android:pathData="M20,55 A22,8 0 0 0 64,55"
+        android:strokeColor="#22C55E"
+        android:strokeAlpha="0.45"
+        android:strokeWidth="2.6"
         android:strokeLineCap="round"
-        android:pathData="M56,77.7h8" />
+        android:fillColor="#00000000" />
+
+    <!-- Query caret head -->
+    <path
+        android:pathData="M70,44 H90 A5,5 0 0 1 95,49 A5,5 0 0 1 90,54 H70 A5,5 0 0 1 65,49 A5,5 0 0 1 70,44 Z"
+        android:fillColor="#86EFAC" />
+
+    <!-- Query caret stem -->
+    <path
+        android:pathData="M73,59 H87 A3,3 0 0 1 90,62 V79 A3,3 0 0 1 87,82 H73 A3,3 0 0 1 70,79 V62 A3,3 0 0 1 73,59 Z"
+        android:fillColor="#4ADE80" />
 </vector>

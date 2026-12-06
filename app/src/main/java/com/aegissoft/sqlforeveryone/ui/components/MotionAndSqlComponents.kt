@@ -80,9 +80,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.aegissoft.sqlforeveryone.i18n.strings
 import com.aegissoft.sqlforeveryone.ui.theme.JetBrainsMonoFamily
+import com.aegissoft.sqlforeveryone.i18n.strings
 import com.aegissoft.sqlforeveryone.ui.theme.LocalReducedMotion
+import com.aegissoft.sqlforeveryone.i18n.strings
 import com.aegissoft.sqlforeveryone.ui.theme.LocalSqlColors
+import com.aegissoft.sqlforeveryone.i18n.strings
 import com.aegissoft.sqlforeveryone.ui.theme.SqlStudioColors
 import kotlinx.coroutines.delay
 import java.util.Locale
@@ -460,7 +464,7 @@ fun AnimatedProgressRing(
 @Composable
 fun SqlCodeCard(
     sql: String,
-    title: String = "SQL Örneği",
+    title: String = strings.commonSqlExample,
     syntaxHighlighting: Boolean = true,
     showLineNumbers: Boolean = true,
     fontSizeSp: Int = 13,
@@ -543,7 +547,7 @@ fun SqlCodeCard(
                     ) {
                         Icon(
                             imageVector = if (copied) Icons.Filled.Check else Icons.Outlined.ContentCopy,
-                            contentDescription = if (copied) "Kopyalandı" else "SQL kodunu kopyala",
+                            contentDescription = if (copied) strings.commonCopied else strings.commonCopy,
                             tint = if (copied) sqlColors.success else sqlColors.codeLineNumber,
                             modifier = Modifier.size(17.dp)
                         )
@@ -615,7 +619,7 @@ fun SqlCodeCard(
                         )
                         Spacer(Modifier.width(6.dp))
                         Text(
-                            text = "Editörde Dene",
+                            text = strings.commonTryInEditor,
                             style = MaterialTheme.typography.labelLarge,
                             maxLines = 1,
                             softWrap = false
@@ -649,7 +653,7 @@ fun SqlDataTable(
             border = BorderStroke(1.dp, sqlColors.hairlineBorder)
         ) {
             Text(
-                text = "Görüntülenecek sütun bulunamadı.",
+                text = strings.studioNoColumns,
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(16.dp)
@@ -704,7 +708,7 @@ fun SqlDataTable(
                         .padding(16.dp)
                 ) {
                     Text(
-                        text = "Sorgu 0 satır döndürdü.",
+                        text = strings.studioZeroRows,
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
   alias(libs.plugins.android.application)
   alias(libs.plugins.kotlin.compose)
@@ -13,7 +15,7 @@ android {
     minSdk = 24
     targetSdk = 36
     versionCode = 1
-    versionName = "1.0.0"
+    versionName = "0.1.0"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     vectorDrawables { useSupportLibrary = true }
@@ -21,13 +23,20 @@ android {
 
   signingConfigs {
     create("release") {
-      // Supply your own upload keystore through environment variables or a local ?.jks file.
-      val keystorePath = System.getenv("KEYSTORE_PATH")
-      if (keystorePath != null) {
-        storeFile = file(keystorePath)
-        storePassword = System.getenv("STORE_PASSWORD")
-        keyAlias = System.getenv("KEY_ALIAS") ?: "upload"
-        keyPassword = System.getenv("KEY_PASSWORD")
+      // Credentials are read from keystore.properties (git-ignored) or the environment.
+      // Never hardcode secrets here: this file is public.
+      val propsFile = rootProject.file("keystore.properties")
+      val props = Properties().apply {
+        if (propsFile.exists()) propsFile.inputStream().use { load(it) }
+      }
+      val storePath = props.getProperty("storeFile") ?: System.getenv("KEYSTORE_PATH")
+      // Resolve relative paths against the repository root, not the :app module.
+      val resolved = storePath?.let { rootProject.file(it) }
+      if (resolved != null && resolved.exists()) {
+        storeFile = resolved
+        storePassword = props.getProperty("storePassword") ?: System.getenv("STORE_PASSWORD")
+        keyAlias = props.getProperty("keyAlias") ?: System.getenv("KEY_ALIAS") ?: "upload"
+        keyPassword = props.getProperty("keyPassword") ?: System.getenv("KEY_PASSWORD")
       }
     }
   }

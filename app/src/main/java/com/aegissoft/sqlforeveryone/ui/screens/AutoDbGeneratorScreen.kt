@@ -75,6 +75,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.aegissoft.sqlforeveryone.i18n.strings
 import com.aegissoft.sqlforeveryone.data.local.GeneratedDatabaseEntity
 import com.aegissoft.sqlforeveryone.data.local.UserSettings
 import com.aegissoft.sqlforeveryone.engine.GeneratorDomain
@@ -134,7 +135,7 @@ fun AutoDbGeneratorScreen(
                             modifier = Modifier.size(18.dp)
                         )
                         Text(
-                            text = "Otomatik Şema ve Veri Motoru",
+                            text = strings.generatorEyebrow,
                             style = MaterialTheme.typography.labelLarge,
                             color = MaterialTheme.colorScheme.primary,
                             maxLines = 1,
@@ -142,12 +143,12 @@ fun AutoDbGeneratorScreen(
                         )
                     }
                     Text(
-                        text = "Veritabanı Oluşturucu",
+                        text = strings.generatorTitle,
                         style = MaterialTheme.typography.headlineMedium,
                         color = MaterialTheme.colorScheme.onBackground
                     )
                     Text(
-                        text = "Sayısal ve metinsel alan adetlerini belirleyin; gerçek SQLite tablosu ve örnek kayıtlar tek dokunuşla üretilsin.",
+                        text = strings.generatorSubtitle,
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -160,7 +161,7 @@ fun AutoDbGeneratorScreen(
             StaggeredEntrance(index = 1) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        text = "Veri Alanı Şablonu",
+                        text = strings.generatorDomainTemplate,
                         style = MaterialTheme.typography.titleSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -195,7 +196,7 @@ fun AutoDbGeneratorScreen(
                                     modifier = Modifier.padding(horizontal = 14.dp)
                                 ) {
                                     Text(
-                                        text = domain.displayName,
+                                        text = domain.displayName(strings),
                                         style = MaterialTheme.typography.labelLarge,
                                         color = fg,
                                         maxLines = 1,
@@ -206,7 +207,7 @@ fun AutoDbGeneratorScreen(
                         }
                     }
                     Text(
-                        text = state.domain.description,
+                        text = state.domain.description(strings),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -226,7 +227,7 @@ fun AutoDbGeneratorScreen(
                         OutlinedTextField(
                             value = state.tableName,
                             onValueChange = onTableNameChange,
-                            label = { Text("Tablo Adı (SQL Tanımlayıcı)") },
+                            label = { Text(strings.generatorTableNameLabel) },
                             placeholder = { Text("ornek_tablo") },
                             singleLine = true,
                             textStyle = MaterialTheme.typography.bodyLarge.copy(fontFamily = JetBrainsMonoFamily),
@@ -247,7 +248,7 @@ fun AutoDbGeneratorScreen(
                             horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
                             FieldStepperCard(
-                                title = "Sayısal Alan",
+                                title = strings.generatorNumericField,
                                 subtitle = "INT / REAL",
                                 count = state.numericCount,
                                 icon = Icons.Outlined.Numbers,
@@ -261,7 +262,7 @@ fun AutoDbGeneratorScreen(
                                     .fillMaxHeight()
                             )
                             FieldStepperCard(
-                                title = "Metinsel Alan",
+                                title = strings.generatorTextField,
                                 subtitle = "TEXT",
                                 count = state.textCount,
                                 icon = Icons.Outlined.TextFields,
@@ -284,14 +285,14 @@ fun AutoDbGeneratorScreen(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
-                                    text = "Örnek Kayıt Satırı",
+                                    text = strings.generatorSampleRows,
                                     style = MaterialTheme.typography.titleSmall,
                                     color = MaterialTheme.colorScheme.onSurface,
                                     maxLines = 1,
                                     softWrap = false
                                 )
                                 StatusPill(
-                                    text = "${state.rowCount} satır",
+                                    text = strings.generatorRowCountLabel(state.rowCount),
                                     containerColor = sqlColors.warningContainer,
                                     contentColor = sqlColors.warning
                                 )
@@ -330,14 +331,14 @@ fun AutoDbGeneratorScreen(
                         ) {
                             Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
                                 Text(
-                                    text = "Canlı Şema Önizleme",
+                                    text = strings.generatorSchemaPreview,
                                     style = MaterialTheme.typography.titleMedium,
                                     color = MaterialTheme.colorScheme.onSurface,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
                                 Text(
-                                    text = "1 PK + ${state.numericCount} Sayısal + ${state.textCount} Metin",
+                                    text = strings.generatorSchemaSummary(state.numericCount, state.textCount),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 1,
@@ -360,7 +361,7 @@ fun AutoDbGeneratorScreen(
                                 )
                                 Spacer(Modifier.width(5.dp))
                                 Text(
-                                    text = if (showColumnEditor) "Gizle" else "Özelleştir",
+                                    text = if (showColumnEditor) strings.generatorHide else strings.generatorCustomize,
                                     style = MaterialTheme.typography.labelMedium,
                                     maxLines = 1,
                                     softWrap = false
@@ -395,7 +396,7 @@ fun AutoDbGeneratorScreen(
 
                         if (state.numericCount > 0) {
                             Text(
-                                text = "İpucu: Sayısal alan etiketlerine dokunarak INT / REAL tipini değiştirebilirsiniz.",
+                                text = strings.generatorTypeHint,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -419,7 +420,7 @@ fun AutoDbGeneratorScreen(
                                         OutlinedTextField(
                                             value = col.name,
                                             onValueChange = { onColumnNameChange(idx, it) },
-                                            label = { Text("Alan ${idx + 1} (${col.type.sqlName})") },
+                                            label = { Text(strings.generatorFieldLabel(idx + 1, col.type.sqlName)) },
                                             singleLine = true,
                                             textStyle = MaterialTheme.typography.bodyMedium.copy(
                                                 fontFamily = JetBrainsMonoFamily
@@ -503,7 +504,7 @@ fun AutoDbGeneratorScreen(
                     )
                     Spacer(Modifier.width(10.dp))
                     Text(
-                        text = "Oluşturuluyor...",
+                        text = strings.generatorCreating,
                         maxLines = 1,
                         softWrap = false
                     )
@@ -515,7 +516,7 @@ fun AutoDbGeneratorScreen(
                     )
                     Spacer(Modifier.width(8.dp))
                     Text(
-                        text = "Veritabanını Oluştur (${state.rowCount} Kayıt)",
+                        text = strings.generatorCreateButton(state.rowCount),
                         style = MaterialTheme.typography.titleSmall,
                         maxLines = 1,
                         softWrap = false,
@@ -563,7 +564,7 @@ fun AutoDbGeneratorScreen(
                                         overflow = TextOverflow.Ellipsis
                                     )
                                     Text(
-                                        text = "${generated.numericCount} sayısal • ${generated.textCount} metin • ${generated.rowCount} kayıt",
+                                        text = strings.generatorResultSummary(generated.numericCount, generated.textCount, generated.rowCount),
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         maxLines = 1,
@@ -585,7 +586,7 @@ fun AutoDbGeneratorScreen(
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             SegmentPill(
-                                label = "Veri Önizleme",
+                                label = strings.generatorPreviewData,
                                 icon = Icons.Filled.TableChart,
                                 selected = resultPreviewTab == 0,
                                 onClick = { resultPreviewTab = 0 },
@@ -621,14 +622,14 @@ fun AutoDbGeneratorScreen(
                                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                     SqlCodeCard(
                                         sql = generated.createTableSql,
-                                        title = "CREATE TABLE Şeması",
+                                        title = strings.generatorCreateTableSchema,
                                         syntaxHighlighting = settings.syntaxHighlighting,
                                         showLineNumbers = settings.showLineNumbers,
                                         fontSizeSp = settings.editorFontSizeSp
                                     )
                                     SqlCodeCard(
                                         sql = generated.sampleInsertSql,
-                                        title = "Örnek INSERT Kayıtları",
+                                        title = strings.generatorSampleInserts,
                                         syntaxHighlighting = settings.syntaxHighlighting,
                                         showLineNumbers = false,
                                         fontSizeSp = settings.editorFontSizeSp
@@ -654,7 +655,7 @@ fun AutoDbGeneratorScreen(
                             )
                             Spacer(Modifier.width(6.dp))
                             Text(
-                                text = "SQL Stüdyosunda Sorgula",
+                                text = strings.generatorQueryInStudio,
                                 maxLines = 1,
                                 softWrap = false
                             )
@@ -673,12 +674,12 @@ fun AutoDbGeneratorScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "Oluşturulan Tablolar",
+                        text = strings.generatedTables,
                         style = MaterialTheme.typography.titleLarge,
                         color = MaterialTheme.colorScheme.onBackground
                     )
                     Text(
-                        text = "${savedDatabases.size} tablo",
+                        text = strings.generatorTableCount(savedDatabases.size),
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
@@ -709,7 +710,7 @@ fun AutoDbGeneratorScreen(
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
-                                text = "${record.numericCount} sayısal • ${record.textCount} metin • ${record.rowCount} satır",
+                                text = strings.generatorTableSummary(record.numericCount, record.textCount, record.rowCount),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
@@ -725,7 +726,7 @@ fun AutoDbGeneratorScreen(
                             ) {
                                 Icon(
                                     imageVector = Icons.Filled.PlayArrow,
-                                    contentDescription = "Tabloyu sorgula",
+                                    contentDescription = strings.generatorQueryTable,
                                     tint = MaterialTheme.colorScheme.primary
                                 )
                             }
@@ -735,7 +736,7 @@ fun AutoDbGeneratorScreen(
                             ) {
                                 Icon(
                                     imageVector = Icons.Filled.DeleteOutline,
-                                    contentDescription = "Tabloyu sil",
+                                    contentDescription = strings.generatorDeleteTable,
                                     tint = MaterialTheme.colorScheme.error
                                 )
                             }
@@ -825,7 +826,7 @@ private fun FieldStepperCard(
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
                             imageVector = Icons.Filled.Remove,
-                            contentDescription = "$title azalt",
+                            contentDescription = strings.generatorDecrease(title),
                             tint = if (count > 0) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f),
                             modifier = Modifier.size(17.dp)
                         )
@@ -855,7 +856,7 @@ private fun FieldStepperCard(
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
                             imageVector = Icons.Filled.Add,
-                            contentDescription = "$title artır",
+                            contentDescription = strings.generatorIncrease(title),
                             tint = accentColor,
                             modifier = Modifier.size(17.dp)
                         )
