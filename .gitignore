@@ -29,3 +29,6 @@ keystore.properties
 # JVM crash artifacts
 hs_err_pid*.log
 replay_pid*.log
+
+# Release artifacts handed to GitHub Releases
+dist/
