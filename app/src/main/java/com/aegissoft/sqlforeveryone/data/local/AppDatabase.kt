@@ -81,6 +81,9 @@ interface AppMetaDao {
     @Query("SELECT * FROM generated_databases ORDER BY createdAt DESC")
     fun observeGeneratedDatabases(): Flow<List<GeneratedDatabaseEntity>>
 
+    @Query("SELECT tableName FROM generated_databases")
+    suspend fun getAllGeneratedTableNames(): List<String>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertGeneratedDatabase(entity: GeneratedDatabaseEntity)
 

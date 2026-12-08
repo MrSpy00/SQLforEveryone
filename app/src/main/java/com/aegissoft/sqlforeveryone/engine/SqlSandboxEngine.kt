@@ -149,11 +149,12 @@ class SqlSandboxEngine(context: Context) : SQLiteOpenHelper(
             for (stmt in statements) {
                 val trimmed = stmt.trim()
                 if (trimmed.isEmpty()) continue
-                val upper = trimmed.uppercase(Locale.US)
-                val isQuery = upper.startsWith("SELECT") ||
-                    upper.startsWith("WITH") ||
-                    upper.startsWith("PRAGMA") ||
-                    upper.startsWith("EXPLAIN")
+                val leadingUpper = stripLeadingCommentsAndWhitespace(trimmed).uppercase(Locale.US)
+                if (leadingUpper.isEmpty()) continue
+                val isQuery = leadingUpper.startsWith("SELECT") ||
+                    leadingUpper.startsWith("WITH") ||
+                    leadingUpper.startsWith("PRAGMA") ||
+                    leadingUpper.startsWith("EXPLAIN")
 
                 if (isQuery) {
                     db.rawQuery(trimmed, null).use { cursor ->
@@ -165,11 +166,14 @@ class SqlSandboxEngine(context: Context) : SQLiteOpenHelper(
                     }
                 } else {
                     db.execSQL(trimmed)
-                    val changes = queryChangesCount(db)
+                    val isDml = leadingUpper.startsWith("INSERT") ||
+                        leadingUpper.startsWith("UPDATE") ||
+                        leadingUpper.startsWith("DELETE")
+                    val changes = if (isDml) queryChangesCount(db) else 0
                     totalAffected += changes
                     val elapsed = (SystemClock.elapsedRealtime() - startMs).coerceAtLeast(1L)
                     lastResult = SqlExecutionResult.CommandResult(
-                        message = buildCommandSummary(upper, changes, strings),
+                        message = buildCommandSummary(leadingUpper, if (isDml) totalAffected else changes, strings),
                         affectedRows = totalAffected,
                         executionTimeMs = elapsed
                     )
@@ -214,7 +218,7 @@ class SqlSandboxEngine(context: Context) : SQLiteOpenHelper(
         limit: Int = 50,
         strings: AppStrings = TrStrings
     ): SqlExecutionResult = withContext(Dispatchers.IO) {
-        if (SqlSecurityGuard.validateIdentifier(tableName) != null) {
+        if (SqlSecurityGuard.validateIdentifier(tableName, strings) != null) {
             return@withContext SqlExecutionResult.ErrorResult(strings.guardInvalidTableTitle, strings.guardInvalidTableDetail)
         }
         executeSql(
@@ -269,9 +273,13 @@ class SqlSandboxEngine(context: Context) : SQLiteOpenHelper(
             )
         }
 
-        val trimmed = userSql.trim()
-        val upper = trimmed.uppercase(Locale.US)
-        if (!upper.startsWith("SELECT") && !upper.startsWith("WITH")) {
+        val statements = splitSqlStatements(userSql)
+        val singleStatement = statements.singleOrNull()
+        val upper = singleStatement?.let { stripLeadingCommentsAndWhitespace(it).uppercase(Locale.US) }.orEmpty()
+        val strippedUpper = singleStatement?.let { SqlSecurityGuard.stripCommentsAndStrings(it).uppercase(Locale.US) }.orEmpty()
+        val containsMutationKeyword = Regex("\\b(INSERT|UPDATE|DELETE|DROP|ALTER|CREATE|REPLACE)\\b")
+            .containsMatchIn(strippedUpper)
+        if (singleStatement == null || (!upper.startsWith("SELECT") && !upper.startsWith("WITH")) || containsMutationKeyword) {
             return@withContext ChallengeVerificationResult(
                 passed = false,
                 feedback = strings.challengeSelectOnlyFeedback,
@@ -293,7 +301,7 @@ class SqlSandboxEngine(context: Context) : SQLiteOpenHelper(
 
             val startMs = SystemClock.elapsedRealtime()
             val actual = try {
-                memDb.rawQuery(trimmed.trimEnd(';'), null).use { cursor ->
+                memDb.rawQuery(singleStatement, null).use { cursor ->
                     cursorToQueryResult(
                         cursor = cursor,
                         maxRows = 500,
@@ -473,35 +481,103 @@ class SqlSandboxEngine(context: Context) : SQLiteOpenHelper(
     }
 
     /**
-     * Splits multi-statement SQL scripts safely without splitting inside single-quoted strings.
+     * Splits multi-statement SQL scripts safely without splitting inside quoted literals or comments,
+     * and omits comment-only/whitespace-only segments.
      */
     private fun splitSqlStatements(sql: String): List<String> {
         val result = mutableListOf<String>()
         val current = StringBuilder()
         var inSingleQuote = false
+        var inDoubleQuote = false
         var i = 0
-        while (i < sql.length) {
+        val n = sql.length
+        while (i < n) {
             val c = sql[i]
-            if (c == '\'' && (i + 1 < sql.length && sql[i + 1] == '\'')) {
-                current.append("''")
-                i += 2
-                continue
-            }
-            if (c == '\'') {
-                inSingleQuote = !inSingleQuote
-                current.append(c)
-            } else if (c == ';' && !inSingleQuote) {
-                val stmt = current.toString().trim()
-                if (stmt.isNotEmpty()) result.add(stmt)
-                current.clear()
-            } else {
-                current.append(c)
+            when {
+                inSingleQuote -> {
+                    current.append(c)
+                    if (c == '\'' && i + 1 < n && sql[i + 1] == '\'') {
+                        current.append('\'')
+                        i += 2
+                        continue
+                    }
+                    if (c == '\'') inSingleQuote = false
+                }
+                inDoubleQuote -> {
+                    current.append(c)
+                    if (c == '"' && i + 1 < n && sql[i + 1] == '"') {
+                        current.append('"')
+                        i += 2
+                        continue
+                    }
+                    if (c == '"') inDoubleQuote = false
+                }
+                c == '\'' -> {
+                    inSingleQuote = true
+                    current.append(c)
+                }
+                c == '"' -> {
+                    inDoubleQuote = true
+                    current.append(c)
+                }
+                c == '-' && i + 1 < n && sql[i + 1] == '-' -> {
+                    while (i < n && sql[i] != '\n') {
+                        current.append(sql[i])
+                        i++
+                    }
+                    if (i < n) current.append(sql[i])
+                }
+                c == '/' && i + 1 < n && sql[i + 1] == '*' -> {
+                    current.append("/*")
+                    i += 2
+                    while (i < n) {
+                        if (sql[i] == '*' && i + 1 < n && sql[i + 1] == '/') {
+                            current.append("*/")
+                            i += 2
+                            break
+                        }
+                        current.append(sql[i])
+                        i++
+                    }
+                    continue
+                }
+                c == ';' -> {
+                    val stmt = current.toString().trim()
+                    if (stripLeadingCommentsAndWhitespace(stmt).isNotEmpty()) {
+                        result.add(stmt)
+                    }
+                    current.clear()
+                }
+                else -> current.append(c)
             }
             i++
         }
         val tail = current.toString().trim()
-        if (tail.isNotEmpty()) result.add(tail)
+        if (stripLeadingCommentsAndWhitespace(tail).isNotEmpty()) {
+            result.add(tail)
+        }
         return result
+    }
+
+    private fun stripLeadingCommentsAndWhitespace(sql: String): String {
+        var i = 0
+        val n = sql.length
+        while (i < n) {
+            when {
+                sql[i].isWhitespace() -> i++
+                sql[i] == '-' && i + 1 < n && sql[i + 1] == '-' -> {
+                    i += 2
+                    while (i < n && sql[i] != '\n') i++
+                }
+                sql[i] == '/' && i + 1 < n && sql[i + 1] == '*' -> {
+                    i += 2
+                    while (i + 1 < n && !(sql[i] == '*' && sql[i + 1] == '/')) i++
+                    i = if (i + 1 < n) i + 2 else n
+                }
+                else -> return sql.substring(i)
+            }
+        }
+        return ""
     }
 
     private fun dropAllUserTables(db: SQLiteDatabase) {

@@ -7,25 +7,24 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
@@ -33,6 +32,10 @@ import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationRail
@@ -46,10 +49,15 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
@@ -58,6 +66,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.aegissoft.sqlforeveryone.data.local.ThemeMode
 import com.aegissoft.sqlforeveryone.i18n.AppStrings
 import com.aegissoft.sqlforeveryone.i18n.LocalStrings
+import com.aegissoft.sqlforeveryone.i18n.label
 import com.aegissoft.sqlforeveryone.i18n.stringsFor
 import com.aegissoft.sqlforeveryone.ui.components.AppMotion
 import com.aegissoft.sqlforeveryone.ui.components.CustomBrandIcons
@@ -70,7 +79,6 @@ import com.aegissoft.sqlforeveryone.ui.screens.SettingsScreen
 import com.aegissoft.sqlforeveryone.ui.screens.SqlStudioScreen
 import com.aegissoft.sqlforeveryone.ui.theme.LocalSqlColors
 import com.aegissoft.sqlforeveryone.ui.theme.SQLforEveryoneTheme
-import com.aegissoft.sqlforeveryone.i18n.label
 import com.aegissoft.sqlforeveryone.viewmodel.AppTab
 import com.aegissoft.sqlforeveryone.viewmodel.MainViewModel
 
@@ -125,6 +133,9 @@ private fun dockItems(): List<FloatingDockItem> = listOf(
 private fun SQLforEveryoneApp(viewModel: MainViewModel, strings: AppStrings) {
     val currentTab by viewModel.currentTab.collectAsStateWithLifecycle()
     val settings by viewModel.settings.collectAsStateWithLifecycle()
+    val lessons by viewModel.lessons.collectAsStateWithLifecycle()
+    val quizzes by viewModel.quizzes.collectAsStateWithLifecycle()
+    val challenges by viewModel.challenges.collectAsStateWithLifecycle()
     val completedLessonIds by viewModel.completedLessonIds.collectAsStateWithLifecycle()
     val quizAttempts by viewModel.quizAttempts.collectAsStateWithLifecycle()
     val solvedChallengeIds by viewModel.solvedChallengeIds.collectAsStateWithLifecycle()
@@ -133,7 +144,8 @@ private fun SQLforEveryoneApp(viewModel: MainViewModel, strings: AppStrings) {
     val selectedLessonCategory by viewModel.selectedLessonCategory.collectAsStateWithLifecycle()
     val lessonSearchQuery by viewModel.lessonSearchQuery.collectAsStateWithLifecycle()
     val activeLessonId by viewModel.activeLessonId.collectAsStateWithLifecycle()
-    val activeQuizId by viewModel.activeQuizId.collectAsStateWithLifecycle()
+    val practiceSection by viewModel.practiceSection.collectAsStateWithLifecycle()
+    val quizSession by viewModel.quizSession.collectAsStateWithLifecycle()
     val challengeState by viewModel.challengeState.collectAsStateWithLifecycle()
     val studioState by viewModel.studioState.collectAsStateWithLifecycle()
     val generatorState by viewModel.generatorState.collectAsStateWithLifecycle()
@@ -142,6 +154,9 @@ private fun SQLforEveryoneApp(viewModel: MainViewModel, strings: AppStrings) {
     val snackbarHostState = remember { SnackbarHostState() }
     val haptic = LocalHapticFeedback.current
     val sqlColors = LocalSqlColors.current
+    val density = LocalDensity.current
+    val imeVisible = WindowInsets.ime.getBottom(density) > 0
+    var isSliderDragging by remember { mutableStateOf(false) }
 
     LaunchedEffect(snackbarMessage) {
         val msg = snackbarMessage
@@ -151,7 +166,38 @@ private fun SQLforEveryoneApp(viewModel: MainViewModel, strings: AppStrings) {
         }
     }
 
-    val hasActiveSubscreen = activeLessonId != null || activeQuizId != null || challengeState.challengeId != null
+    val hasActiveSubscreen = activeLessonId != null ||
+        quizSession.quizId != null ||
+        challengeState.challengeId != null
+
+    val pagerState = rememberPagerState(
+        initialPage = currentTab.ordinal,
+        pageCount = { AppTab.entries.size }
+    )
+    val latestTab by rememberUpdatedState(currentTab)
+
+    LaunchedEffect(currentTab) {
+        if (pagerState.currentPage != currentTab.ordinal) {
+            if (settings.reducedMotion) {
+                pagerState.scrollToPage(currentTab.ordinal)
+            } else {
+                pagerState.animateScrollToPage(
+                    page = currentTab.ordinal,
+                    animationSpec = tween(300, easing = AppMotion.SmoothEaseOut)
+                )
+            }
+        }
+    }
+
+    LaunchedEffect(pagerState) {
+        snapshotFlow { pagerState.settledPage }.collect { page ->
+            val target = AppTab.entries.getOrNull(page) ?: return@collect
+            if (target != latestTab) {
+                viewModel.selectTab(target)
+            }
+        }
+    }
+
     BackHandler(enabled = currentTab != AppTab.ACADEMY && !hasActiveSubscreen) {
         viewModel.selectTab(AppTab.ACADEMY)
     }
@@ -162,7 +208,7 @@ private fun SQLforEveryoneApp(viewModel: MainViewModel, strings: AppStrings) {
             .background(MaterialTheme.colorScheme.background)
     ) {
         val useNavigationRail = maxWidth >= 700.dp
-        val showFloatingDock = !useNavigationRail && !hasActiveSubscreen
+        val showFloatingDock = !useNavigationRail && !hasActiveSubscreen && !imeVisible
 
         Row(
             modifier = Modifier
@@ -176,32 +222,36 @@ private fun SQLforEveryoneApp(viewModel: MainViewModel, strings: AppStrings) {
                         .fillMaxHeight()
                         .navigationBarsPadding()
                 ) {
-                    dockItems().forEach { dest ->
-                        val selected = currentTab == dest.tab
-                        NavigationRailItem(
-                            selected = selected,
-                            onClick = {
-                                if (settings.hapticFeedback) {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                }
-                                viewModel.selectTab(dest.tab)
-                            },
-                            icon = {
-                                Icon(
-                                    imageVector = dest.icon,
-                                    contentDescription = dest.tab.label(strings)
-                                )
-                            },
-                            label = { Text(dest.tab.label(strings), maxLines = 1) },
-                            colors = NavigationRailItemDefaults.colors(
-                                selectedIconColor = MaterialTheme.colorScheme.primary,
-                                selectedTextColor = MaterialTheme.colorScheme.primary,
-                                indicatorColor = sqlColors.floatingDockPill,
-                                unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
-                            ),
-                            modifier = Modifier.testTag(dest.testTag)
-                        )
+                    Column(
+                        modifier = Modifier.verticalScroll(rememberScrollState())
+                    ) {
+                        dockItems().forEach { dest ->
+                            val selected = currentTab == dest.tab
+                            NavigationRailItem(
+                                selected = selected,
+                                onClick = {
+                                    if (settings.hapticFeedback) {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    }
+                                    viewModel.selectTab(dest.tab)
+                                },
+                                icon = {
+                                    Icon(
+                                        imageVector = dest.icon,
+                                        contentDescription = dest.tab.label(strings)
+                                    )
+                                },
+                                label = { Text(dest.tab.label(strings), maxLines = 1) },
+                                colors = NavigationRailItemDefaults.colors(
+                                    selectedIconColor = MaterialTheme.colorScheme.primary,
+                                    selectedTextColor = MaterialTheme.colorScheme.primary,
+                                    indicatorColor = sqlColors.floatingDockPill,
+                                    unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
+                                ),
+                                modifier = Modifier.testTag(dest.testTag)
+                            )
+                        }
                     }
                 }
                 Box(
@@ -213,44 +263,32 @@ private fun SQLforEveryoneApp(viewModel: MainViewModel, strings: AppStrings) {
             }
 
             Box(
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .imePadding(),
                 contentAlignment = Alignment.TopCenter
             ) {
-                AnimatedContent(
-                    targetState = currentTab,
-                    transitionSpec = {
-                        if (settings.reducedMotion) {
-                            fadeIn(tween(120)) togetherWith fadeOut(tween(100))
-                        } else {
-                            val movingForward = targetState.ordinal >= initialState.ordinal
-                            val enterOffset = if (movingForward) 32 else -32
-                            val exitOffset = if (movingForward) -24 else 24
-                            (slideInHorizontally(
-                                animationSpec = tween(280, easing = AppMotion.SmoothEaseOut),
-                                initialOffsetX = { enterOffset }
-                            ) + fadeIn(tween(260, easing = AppMotion.SmoothEaseOut))) togetherWith
-                                (slideOutHorizontally(
-                                    animationSpec = tween(200, easing = AppMotion.SmoothEaseOut),
-                                    targetOffsetX = { exitOffset }
-                                ) + fadeOut(tween(160)))
-                        }
-                    },
+                HorizontalPager(
+                    state = pagerState,
+                    beyondViewportPageCount = 1,
+                    userScrollEnabled = !hasActiveSubscreen && !isSliderDragging,
                     modifier = Modifier
+                        .widthIn(max = 860.dp)
                         .fillMaxSize()
-                        .widthIn(max = 860.dp),
-                    label = "root_tab_transition"
-                ) { tab ->
-                    when (tab) {
+                        .testTag("root_horizontal_pager")
+                ) { page ->
+                    when (AppTab.entries[page]) {
                         AppTab.ACADEMY -> AcademyScreen(
-                            lessons = viewModel.lessons,
+                            lessons = lessons,
                             completedLessonIds = completedLessonIds,
                             solvedChallengeCount = solvedChallengeIds.size,
-                            totalChallengeCount = viewModel.challenges.size,
+                            totalChallengeCount = challenges.size,
                             activeTableCount = studioState.tables.size,
                             selectedCategory = selectedLessonCategory,
                             searchQuery = lessonSearchQuery,
                             activeLessonId = activeLessonId,
                             settings = settings,
+                            hasFloatingDock = !useNavigationRail,
                             onSelectCategory = viewModel::setLessonCategory,
                             onSearchChange = viewModel::setLessonSearchQuery,
                             onOpenLesson = viewModel::openLesson,
@@ -265,8 +303,10 @@ private fun SQLforEveryoneApp(viewModel: MainViewModel, strings: AppStrings) {
                             state = generatorState,
                             savedDatabases = generatedDatabases,
                             settings = settings,
+                            hasFloatingDock = !useNavigationRail,
                             onSelectDomain = viewModel::selectGeneratorDomain,
                             onTableNameChange = viewModel::updateGeneratorTableName,
+                            onSanitizeTableName = viewModel::sanitizeGeneratorTableName,
                             onNumericCountChange = viewModel::updateGeneratorNumericCount,
                             onTextCountChange = viewModel::updateGeneratorTextCount,
                             onRowCountChange = viewModel::updateGeneratorRowCount,
@@ -274,14 +314,17 @@ private fun SQLforEveryoneApp(viewModel: MainViewModel, strings: AppStrings) {
                             onToggleNumericType = viewModel::toggleGeneratorNumericType,
                             onGenerateClick = viewModel::generateDatabaseNow,
                             onQueryInStudio = { sql -> viewModel.openSqlInStudio(sql, autoExecute = true) },
-                            onDeleteDatabase = viewModel::deleteGeneratedDatabase
+                            onDeleteDatabase = viewModel::deleteGeneratedDatabase,
+                            onSliderDragStateChange = { dragging -> isSliderDragging = dragging }
                         )
 
                         AppTab.STUDIO -> SqlStudioScreen(
                             state = studioState,
                             queryHistory = queryHistory,
                             settings = settings,
+                            hasFloatingDock = !useNavigationRail,
                             onSqlChange = viewModel::updateStudioSql,
+                            onSetSqlText = viewModel::setStudioSqlText,
                             onAppendToken = viewModel::appendStudioToken,
                             onExecute = { viewModel.executeStudioQuery(bypassConfirmation = false) },
                             onConfirmDangerousQuery = { viewModel.executeStudioQuery(bypassConfirmation = true) },
@@ -290,19 +333,26 @@ private fun SQLforEveryoneApp(viewModel: MainViewModel, strings: AppStrings) {
                         )
 
                         AppTab.PRACTICE -> PracticeScreen(
-                            quizzes = viewModel.quizzes,
-                            challenges = viewModel.challenges,
+                            quizzes = quizzes,
+                            challenges = challenges,
                             quizAttempts = quizAttempts,
                             solvedChallengeIds = solvedChallengeIds,
-                            activeQuizId = activeQuizId,
+                            sandboxTables = studioState.tables,
+                            selectedSection = practiceSection,
+                            quizSession = quizSession,
                             challengeState = challengeState,
                             settings = settings,
+                            hasFloatingDock = !useNavigationRail,
+                            onSelectSection = viewModel::setPracticeSection,
                             onOpenQuiz = viewModel::openQuiz,
                             onCloseQuiz = viewModel::closeQuiz,
-                            onQuizFinished = viewModel::recordQuizCompletion,
+                            onSelectQuizOption = viewModel::selectQuizOption,
+                            onAdvanceQuiz = viewModel::advanceQuizQuestion,
+                            onRetakeQuiz = viewModel::retakeQuiz,
                             onOpenChallenge = viewModel::openChallenge,
                             onCloseChallenge = viewModel::closeChallenge,
                             onChallengeSqlChange = viewModel::updateChallengeSql,
+                            onAppendChallengeToken = viewModel::appendChallengeToken,
                             onVerifyChallenge = viewModel::verifyActiveChallenge,
                             onToggleChallengeHint = viewModel::toggleChallengeHint,
                             onRevealChallengeSolution = viewModel::revealChallengeSolution,
@@ -311,10 +361,11 @@ private fun SQLforEveryoneApp(viewModel: MainViewModel, strings: AppStrings) {
 
                         AppTab.SETTINGS -> SettingsScreen(
                             settings = settings,
+                            hasFloatingDock = !useNavigationRail,
                             completedLessonsCount = completedLessonIds.size,
-                            totalLessonsCount = viewModel.lessons.size,
+                            totalLessonsCount = lessons.size,
                             solvedChallengesCount = solvedChallengeIds.size,
-                            totalChallengesCount = viewModel.challenges.size,
+                            totalChallengesCount = challenges.size,
                             generatedTablesCount = generatedDatabases.size,
                             onThemeModeChange = viewModel::setThemeMode,
                             onLanguageChange = viewModel::setLanguage,
@@ -327,12 +378,12 @@ private fun SQLforEveryoneApp(viewModel: MainViewModel, strings: AppStrings) {
                             onSafeQueryGuardChange = viewModel::setSafeQueryGuard,
                             onResetSandbox = viewModel::resetSandboxDatabase,
                             onResetProgress = viewModel::resetAllProgress,
-                            onShowMessage = viewModel::emitMessage
+                            onShowMessage = viewModel::emitMessage,
+                            onSliderDragStateChange = { dragging -> isSliderDragging = dragging }
                         )
                     }
                 }
 
-                // Snackbar positioned cleanly above the floating dock
                 SnackbarHost(
                     hostState = snackbarHostState,
                     modifier = Modifier
@@ -345,24 +396,25 @@ private fun SQLforEveryoneApp(viewModel: MainViewModel, strings: AppStrings) {
                         )
                 )
 
-                // Floating Pill Bottom Dock with smooth vertical slide/fade visibility
                 androidx.compose.animation.AnimatedVisibility(
                     visible = showFloatingDock,
                     enter = slideInVertically(
-                        animationSpec = tween(280, easing = AppMotion.SmoothEaseOut),
+                        animationSpec = tween(260, easing = AppMotion.SmoothEaseOut),
                         initialOffsetY = { it }
-                    ) + fadeIn(tween(220)),
+                    ) + fadeIn(tween(200)),
                     exit = slideOutVertically(
-                        animationSpec = tween(220, easing = AppMotion.SmoothEaseOut),
+                        animationSpec = tween(200, easing = AppMotion.SmoothEaseOut),
                         targetOffsetY = { it }
-                    ) + fadeOut(tween(180)),
+                    ) + fadeOut(tween(160)),
                     modifier = Modifier.align(Alignment.BottomCenter)
                 ) {
                     FloatingBottomDock(
                         items = dockItems(),
                         selectedTab = currentTab,
                         hapticEnabled = settings.hapticFeedback,
-                        onSelectTab = viewModel::selectTab
+                        onSelectTab = viewModel::selectTab,
+                        pagerPosition = pagerState.currentPage + pagerState.currentPageOffsetFraction,
+                        isPagerDragging = pagerState.isScrollInProgress
                     )
                 }
             }

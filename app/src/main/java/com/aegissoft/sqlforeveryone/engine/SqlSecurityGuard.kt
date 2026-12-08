@@ -138,24 +138,31 @@ object SqlSecurityGuard {
         if (Regex("\\bLOAD_EXTENSION\\b").containsMatchIn(normalized)) {
             return GuardDecision.Blocked(BlockKind.LOAD_EXTENSION)
         }
-        if (Regex("\\bPRAGMA\\b").containsMatchIn(normalized)) {
-            val safePragma = Regex("^\\s*PRAGMA\\s+(TABLE_INFO|TABLE_LIST|INDEX_LIST|FOREIGN_KEY_LIST)\\s*(\\([^)]*\\))?\\s*;?\\s*$")
-            if (!safePragma.matches(normalized)) {
-                return GuardDecision.Blocked(BlockKind.PRAGMA)
-            }
+        val statements = normalized.split(';').map { it.trim() }.filter { it.isNotEmpty() }
+        val safePragma = Regex("^\\s*PRAGMA\\s+(TABLE_INFO|TABLE_LIST|INDEX_LIST|FOREIGN_KEY_LIST)\\s*(\\([^)]*\\))?\\s*$")
+        if (statements.any { Regex("\\bPRAGMA\\b").containsMatchIn(it) && !safePragma.matches(it) }) {
+            return GuardDecision.Blocked(BlockKind.PRAGMA)
         }
         if (Regex("\\bVACUUM\\s+INTO\\b").containsMatchIn(normalized)) {
             return GuardDecision.Blocked(BlockKind.VACUUM_INTO)
         }
 
         if (safeModeEnabled) {
-            if (Regex("\\bDROP\\s+(TABLE|INDEX|VIEW)\\b").containsMatchIn(normalized)) {
+            if (statements.any { Regex("\\bDROP\\s+(TABLE|INDEX|VIEW)\\b").containsMatchIn(it) }) {
                 return GuardDecision.RequiresConfirmation(ConfirmKind.DROP)
             }
-            if (Regex("\\bDELETE\\s+FROM\\b").containsMatchIn(normalized) && !Regex("\\bWHERE\\b").containsMatchIn(normalized)) {
+            if (statements.any {
+                    Regex("\\bDELETE\\s+FROM\\b").containsMatchIn(it) &&
+                        !Regex("\\bWHERE\\b").containsMatchIn(it)
+                }
+            ) {
                 return GuardDecision.RequiresConfirmation(ConfirmKind.DELETE_ALL)
             }
-            if (Regex("\\bUPDATE\\b").containsMatchIn(normalized) && !Regex("\\bWHERE\\b").containsMatchIn(normalized)) {
+            if (statements.any {
+                    Regex("\\bUPDATE\\b").containsMatchIn(it) &&
+                        !Regex("\\bWHERE\\b").containsMatchIn(it)
+                }
+            ) {
                 return GuardDecision.RequiresConfirmation(ConfirmKind.UPDATE_ALL)
             }
         }
@@ -167,7 +174,7 @@ object SqlSecurityGuard {
      * Strips SQL comments and single-quoted string literals so keyword matching cannot be
      * fooled by string contents or comment-obfuscated tokens.
      */
-    private fun stripCommentsAndStrings(sql: String): String {
+    internal fun stripCommentsAndStrings(sql: String): String {
         val sb = StringBuilder(sql.length)
         var i = 0
         val n = sql.length

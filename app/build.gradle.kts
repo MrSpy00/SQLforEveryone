@@ -14,8 +14,9 @@ android {
     applicationId = "com.aegissoft.sqlforeveryone"
     minSdk = 24
     targetSdk = 36
-    versionCode = 1
-    versionName = "0.1.0"
+    // Pinned by project owner: the version stays 0.0.1 until explicitly asked to change.
+    versionCode = 2
+    versionName = "0.0.1"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     vectorDrawables { useSupportLibrary = true }
@@ -70,12 +71,19 @@ android {
 
   buildFeatures {
     compose = true
+    buildConfig = true
   }
 
   testOptions {
     unitTests {
       isIncludeAndroidResources = true
       isReturnDefaultValues = true
+      // Robolectric derives native library names by lowercasing "WINDOWS"; under a Turkish
+      // default locale that yields a dotless i and the JNI load fails. Pin the test JVM locale.
+      all { test ->
+        test.systemProperty("user.language", "en")
+        test.systemProperty("user.country", "US")
+      }
     }
   }
 

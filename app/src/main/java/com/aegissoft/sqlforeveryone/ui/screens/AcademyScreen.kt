@@ -26,8 +26,6 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -35,17 +33,18 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.automirrored.outlined.MenuBook
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Lightbulb
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.outlined.CheckCircle
-import androidx.compose.material.icons.outlined.MenuBook
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -58,6 +57,7 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -67,11 +67,11 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.aegissoft.sqlforeveryone.i18n.strings
 import com.aegissoft.sqlforeveryone.data.curriculum.DifficultyLevel
 import com.aegissoft.sqlforeveryone.data.curriculum.LessonCategory
 import com.aegissoft.sqlforeveryone.data.curriculum.LessonItem
 import com.aegissoft.sqlforeveryone.data.local.UserSettings
+import com.aegissoft.sqlforeveryone.i18n.strings
 import com.aegissoft.sqlforeveryone.ui.components.AnimatedProgressRing
 import com.aegissoft.sqlforeveryone.ui.components.AppMotion
 import com.aegissoft.sqlforeveryone.ui.components.CustomBrandIcons
@@ -80,6 +80,7 @@ import com.aegissoft.sqlforeveryone.ui.components.PressScaleCard
 import com.aegissoft.sqlforeveryone.ui.components.SqlCodeCard
 import com.aegissoft.sqlforeveryone.ui.components.StaggeredEntrance
 import com.aegissoft.sqlforeveryone.ui.components.StatusPill
+import com.aegissoft.sqlforeveryone.ui.components.rememberScrollBottomPadding
 import com.aegissoft.sqlforeveryone.ui.theme.JetBrainsMonoFamily
 import com.aegissoft.sqlforeveryone.ui.theme.LocalReducedMotion
 import com.aegissoft.sqlforeveryone.ui.theme.LocalSqlColors
@@ -95,6 +96,7 @@ fun AcademyScreen(
     searchQuery: String,
     activeLessonId: String?,
     settings: UserSettings,
+    hasFloatingDock: Boolean,
     onSelectCategory: (LessonCategory) -> Unit,
     onSearchChange: (String) -> Unit,
     onOpenLesson: (String) -> Unit,
@@ -116,18 +118,27 @@ fun AcademyScreen(
         transitionSpec = {
             if (reducedMotion) {
                 fadeIn(tween(120)) togetherWith fadeOut(tween(100))
-            } else if (targetState != null) {
+            } else if (targetState != null && initialState == null) {
                 (slideInHorizontally(tween(300, easing = AppMotion.SmoothEaseOut)) { it / 5 } +
                     fadeIn(tween(260, easing = AppMotion.SmoothEaseOut))) togetherWith
                     (slideOutHorizontally(tween(220, easing = AppMotion.SmoothEaseOut)) { -it / 8 } +
                         fadeOut(tween(180)))
-            } else {
+            } else if (targetState == null && initialState != null) {
                 (slideInHorizontally(tween(300, easing = AppMotion.SmoothEaseOut)) { -it / 5 } +
                     fadeIn(tween(260, easing = AppMotion.SmoothEaseOut))) togetherWith
                     (slideOutHorizontally(tween(220, easing = AppMotion.SmoothEaseOut)) { it / 8 } +
                         fadeOut(tween(180)))
+            } else {
+                val forward = (targetState?.orderNumber ?: 0) >= (initialState?.orderNumber ?: 0)
+                (slideInHorizontally(tween(280, easing = AppMotion.SmoothEaseOut)) {
+                    if (forward) it / 4 else -it / 4
+                } + fadeIn(tween(240, easing = AppMotion.SmoothEaseOut))) togetherWith
+                    (slideOutHorizontally(tween(200, easing = AppMotion.SmoothEaseOut)) {
+                        if (forward) -it / 6 else it / 6
+                    } + fadeOut(tween(160)))
             }
         },
+        contentKey = { it?.id ?: "catalog" },
         label = "academy_lesson_transition"
     ) { lesson ->
         if (lesson == null) {
@@ -140,6 +151,7 @@ fun AcademyScreen(
                 selectedCategory = selectedCategory,
                 searchQuery = searchQuery,
                 hapticEnabled = settings.hapticFeedback,
+                hasFloatingDock = hasFloatingDock,
                 onSelectCategory = onSelectCategory,
                 onSearchChange = onSearchChange,
                 onOpenLesson = onOpenLesson,
@@ -174,6 +186,7 @@ private fun AcademyCatalogContent(
     selectedCategory: LessonCategory,
     searchQuery: String,
     hapticEnabled: Boolean,
+    hasFloatingDock: Boolean,
     onSelectCategory: (LessonCategory) -> Unit,
     onSearchChange: (String) -> Unit,
     onOpenLesson: (String) -> Unit,
@@ -181,6 +194,9 @@ private fun AcademyCatalogContent(
     onOpenStudioTab: () -> Unit
 ) {
     val sqlColors = LocalSqlColors.current
+    val listState = rememberLazyListState()
+    val bottomPadding = rememberScrollBottomPadding(hasFloatingDock)
+
     val filteredLessons = remember(lessons, selectedCategory, searchQuery) {
         lessons.filter { item ->
             val catMatch = selectedCategory == LessonCategory.ALL || item.category == selectedCategory
@@ -200,13 +216,13 @@ private fun AcademyCatalogContent(
     )
 
     LazyColumn(
+        state = listState,
         modifier = Modifier
             .fillMaxSize()
             .testTag("academy_lesson_list"),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 112.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = bottomPadding),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        // Precision Architectural Hero Panel (No cliché diagonal gradients)
         item(key = "hero_banner") {
             StaggeredEntrance(index = 0) {
                 PrecisionSurfaceCard(
@@ -279,7 +295,6 @@ private fun AcademyCatalogContent(
                             }
                         }
 
-                        // Perfectly aligned equal-height telemetry row
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -301,7 +316,7 @@ private fun AcademyCatalogContent(
                                     .fillMaxHeight()
                             )
                             MetricTile(
-                                label = "Motor",
+                                label = strings.academyEngine,
                                 value = "SQLite",
                                 modifier = Modifier
                                     .weight(1f)
@@ -309,7 +324,6 @@ private fun AcademyCatalogContent(
                             )
                         }
 
-                        // Equal-height single-line quick action buttons
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -373,7 +387,6 @@ private fun AcademyCatalogContent(
             }
         }
 
-        // Search input
         item(key = "search_bar") {
             OutlinedTextField(
                 value = searchQuery,
@@ -416,7 +429,6 @@ private fun AcademyCatalogContent(
             )
         }
 
-        // Category pills
         item(key = "category_chips") {
             LazyRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -464,7 +476,6 @@ private fun AcademyCatalogContent(
             }
         }
 
-        // Section heading
         item(key = "section_header") {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -495,7 +506,7 @@ private fun AcademyCatalogContent(
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Icon(
-                            imageVector = Icons.Outlined.MenuBook,
+                            imageVector = Icons.AutoMirrored.Outlined.MenuBook,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.size(30.dp)
@@ -600,7 +611,6 @@ private fun LessonCard(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            // Minimal monochrome index indicator (zero generic pastel icon clutter)
             Surface(
                 shape = RoundedCornerShape(12.dp),
                 color = if (isCompleted) sqlColors.successContainer else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
@@ -720,6 +730,12 @@ private fun LessonReaderScreen(
 ) {
     BackHandler(onBack = onBack)
     val sqlColors = LocalSqlColors.current
+    val listState = rememberLazyListState()
+    val bottomPadding = rememberScrollBottomPadding(hasFloatingDock = false)
+
+    LaunchedEffect(lesson.id) {
+        listState.scrollToItem(0)
+    }
 
     Column(modifier = Modifier.fillMaxSize()) {
         Surface(color = MaterialTheme.colorScheme.surface) {
@@ -778,13 +794,12 @@ private fun LessonReaderScreen(
         )
 
         LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .navigationBarsPadding(),
-            contentPadding = PaddingValues(16.dp),
+            state = listState,
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = bottomPadding),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            item {
+            item(key = "lesson_header_${lesson.id}") {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         StatusPill(
@@ -811,49 +826,47 @@ private fun LessonReaderScreen(
                 }
             }
 
-            itemsIndexed(lesson.sections) { idx, section ->
-                StaggeredEntrance(index = idx) {
-                    PrecisionSurfaceCard(shape = RoundedCornerShape(16.dp)) {
-                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Text(
-                                text = section.heading,
-                                style = MaterialTheme.typography.titleLarge,
-                                color = MaterialTheme.colorScheme.onSurface
+            itemsIndexed(lesson.sections, key = { idx, _ -> "sec_${lesson.id}_$idx" }) { _, section ->
+                PrecisionSurfaceCard(shape = RoundedCornerShape(16.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text(
+                            text = section.heading,
+                            style = MaterialTheme.typography.titleLarge,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = section.body,
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        if (section.syntaxBlock != null) {
+                            SqlCodeCard(
+                                sql = section.syntaxBlock,
+                                title = strings.academySyntaxPattern,
+                                syntaxHighlighting = settings.syntaxHighlighting,
+                                showLineNumbers = false,
+                                fontSizeSp = settings.editorFontSizeSp
                             )
-                            Text(
-                                text = section.body,
-                                style = MaterialTheme.typography.bodyLarge,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            if (section.syntaxBlock != null) {
-                                SqlCodeCard(
-                                    sql = section.syntaxBlock,
-                                    title = strings.academySyntaxPattern,
-                                    syntaxHighlighting = settings.syntaxHighlighting,
-                                    showLineNumbers = false,
-                                    fontSizeSp = settings.editorFontSizeSp
-                                )
-                            }
-                            if (section.keyPoints.isNotEmpty()) {
-                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    section.keyPoints.forEach { point ->
-                                        Row(
-                                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                            verticalAlignment = Alignment.Top
-                                        ) {
-                                            Box(
-                                                modifier = Modifier
-                                                    .padding(top = 7.dp)
-                                                    .size(5.5.dp)
-                                                    .clip(CircleShape)
-                                                    .background(MaterialTheme.colorScheme.primary)
-                                            )
-                                            Text(
-                                                text = point,
-                                                style = MaterialTheme.typography.bodyMedium,
-                                                color = MaterialTheme.colorScheme.onSurface
-                                            )
-                                        }
+                        }
+                        if (section.keyPoints.isNotEmpty()) {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                section.keyPoints.forEach { point ->
+                                    Row(
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                        verticalAlignment = Alignment.Top
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .padding(top = 7.dp)
+                                                .size(5.5.dp)
+                                                .clip(CircleShape)
+                                                .background(MaterialTheme.colorScheme.primary)
+                                        )
+                                        Text(
+                                            text = point,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
                                     }
                                 }
                             }
@@ -862,7 +875,7 @@ private fun LessonReaderScreen(
                 }
             }
 
-            item {
+            item(key = "examples_title_${lesson.id}") {
                 Text(
                     text = strings.academyWorkedExamples,
                     style = MaterialTheme.typography.titleLarge,
@@ -870,45 +883,43 @@ private fun LessonReaderScreen(
                 )
             }
 
-            itemsIndexed(lesson.examples) { idx, example ->
-                StaggeredEntrance(index = idx + 1) {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            itemsIndexed(lesson.examples, key = { idx, _ -> "ex_${lesson.id}_$idx" }) { _, example ->
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = example.title,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = example.explanation,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    SqlCodeCard(
+                        sql = example.sql,
+                        title = example.title,
+                        syntaxHighlighting = settings.syntaxHighlighting,
+                        showLineNumbers = settings.showLineNumbers,
+                        fontSizeSp = settings.editorFontSizeSp,
+                        onTryInStudio = { onTrySql(example.sql) }
+                    )
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = sqlColors.infoContainer.copy(alpha = 0.5f),
+                        border = BorderStroke(1.dp, sqlColors.info.copy(alpha = 0.3f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
                         Text(
-                            text = example.title,
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onSurface
+                            text = "${strings.academyExpectedOutput}: ${example.expectedSummary}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.padding(12.dp)
                         )
-                        Text(
-                            text = example.explanation,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        SqlCodeCard(
-                            sql = example.sql,
-                            title = example.title,
-                            syntaxHighlighting = settings.syntaxHighlighting,
-                            showLineNumbers = settings.showLineNumbers,
-                            fontSizeSp = settings.editorFontSizeSp,
-                            onTryInStudio = { onTrySql(example.sql) }
-                        )
-                        Surface(
-                            shape = RoundedCornerShape(10.dp),
-                            color = sqlColors.infoContainer.copy(alpha = 0.5f),
-                            border = BorderStroke(1.dp, sqlColors.info.copy(alpha = 0.3f)),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text(
-                                text = "${strings.academyExpectedOutput}: ${example.expectedSummary}",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.padding(12.dp)
-                            )
-                        }
                     }
                 }
             }
 
-            item {
+            item(key = "pro_tip_${lesson.id}") {
                 Surface(
                     shape = RoundedCornerShape(16.dp),
                     color = sqlColors.warningContainer.copy(alpha = 0.5f),
@@ -942,7 +953,7 @@ private fun LessonReaderScreen(
                 }
             }
 
-            item {
+            item(key = "lesson_footer_${lesson.id}") {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1002,8 +1013,6 @@ private fun LessonReaderScreen(
                     }
                 }
             }
-
-            item { Spacer(Modifier.height(12.dp)) }
         }
     }
 }

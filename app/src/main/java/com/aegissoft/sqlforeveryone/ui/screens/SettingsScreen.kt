@@ -4,6 +4,8 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,6 +21,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
@@ -45,7 +48,10 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -59,12 +65,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.aegissoft.sqlforeveryone.i18n.AppStrings
-import com.aegissoft.sqlforeveryone.i18n.strings
+import com.aegissoft.sqlforeveryone.BuildConfig
 import com.aegissoft.sqlforeveryone.data.local.ThemeMode
-import com.aegissoft.sqlforeveryone.i18n.Language
 import com.aegissoft.sqlforeveryone.data.local.UserSettings
 import com.aegissoft.sqlforeveryone.engine.SqlSecurityGuard
+import com.aegissoft.sqlforeveryone.i18n.AppStrings
+import com.aegissoft.sqlforeveryone.i18n.Language
+import com.aegissoft.sqlforeveryone.i18n.strings
 import com.aegissoft.sqlforeveryone.ui.components.AppMotion
 import com.aegissoft.sqlforeveryone.ui.components.CustomBrandIcons
 import com.aegissoft.sqlforeveryone.ui.components.PrecisionSurfaceCard
@@ -72,8 +79,10 @@ import com.aegissoft.sqlforeveryone.ui.components.PressScaleCard
 import com.aegissoft.sqlforeveryone.ui.components.StaggeredEntrance
 import com.aegissoft.sqlforeveryone.ui.components.StatusPill
 import com.aegissoft.sqlforeveryone.ui.components.highlightSql
+import com.aegissoft.sqlforeveryone.ui.components.rememberScrollBottomPadding
 import com.aegissoft.sqlforeveryone.ui.theme.JetBrainsMonoFamily
 import com.aegissoft.sqlforeveryone.ui.theme.LocalSqlColors
+import kotlin.math.roundToInt
 
 private const val AEGISSOFT_URL = "https://aegissoft.com.tr/"
 private const val GITHUB_URL = "https://github.com/MrSpy00"
@@ -82,6 +91,7 @@ private val ROW_CAP_OPTIONS = listOf(50, 100, 200, 500)
 @Composable
 fun SettingsScreen(
     settings: UserSettings,
+    hasFloatingDock: Boolean,
     completedLessonsCount: Int,
     totalLessonsCount: Int,
     solvedChallengesCount: Int,
@@ -99,13 +109,32 @@ fun SettingsScreen(
     onResetSandbox: () -> Unit,
     onResetProgress: () -> Unit,
     onShowMessage: (String) -> Unit,
+    onSliderDragStateChange: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
     val sqlColors = LocalSqlColors.current
+    val listState = rememberLazyListState()
+    val bottomPadding = rememberScrollBottomPadding(hasFloatingDock)
     val noBrowserMessage = strings.settingsNoBrowser
     var showResetSandboxDialog by remember { mutableStateOf(false) }
     var showResetProgressDialog by remember { mutableStateOf(false) }
+
+    val sliderInteraction = remember { MutableInteractionSource() }
+    val isSliderDragging by sliderInteraction.collectIsDraggedAsState()
+    LaunchedEffect(isSliderDragging) {
+        onSliderDragStateChange(isSliderDragging)
+    }
+    DisposableEffect(Unit) {
+        onDispose { onSliderDragStateChange(false) }
+    }
+
+    var localFontSize by remember { mutableFloatStateOf(settings.editorFontSizeSp.toFloat()) }
+    LaunchedEffect(settings.editorFontSizeSp) {
+        if (!isSliderDragging) {
+            localFontSize = settings.editorFontSizeSp.toFloat()
+        }
+    }
 
     if (showResetSandboxDialog) {
         AlertDialog(
@@ -180,13 +209,13 @@ fun SettingsScreen(
     }
 
     LazyColumn(
+        state = listState,
         modifier = modifier
             .fillMaxSize()
             .testTag("settings_screen"),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 112.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = bottomPadding),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        // Header
         item(key = "settings_header") {
             StaggeredEntrance(index = 0) {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -217,7 +246,6 @@ fun SettingsScreen(
             }
         }
 
-        // Theme & Visual Atmosphere
         item(key = "theme_section") {
             StaggeredEntrance(index = 1) {
                 SettingsCard(
@@ -281,7 +309,6 @@ fun SettingsScreen(
             }
         }
 
-        // Language selection
         item(key = "language_section") {
             StaggeredEntrance(index = 2) {
                 SettingsCard(
@@ -337,13 +364,13 @@ fun SettingsScreen(
             }
         }
 
-        // SQL Editor Customization
         item(key = "editor_section") {
-            StaggeredEntrance(index = 2) {
+            StaggeredEntrance(index = 3) {
                 SettingsCard(
                     title = strings.settingsEditorSection,
                     icon = Icons.Filled.Code
                 ) {
+                    val previewFontSp = localFontSize.roundToInt().coerceIn(12, 20)
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Row(
@@ -358,20 +385,27 @@ fun SettingsScreen(
                                     softWrap = false
                                 )
                                 StatusPill(
-                                    text = "${settings.editorFontSizeSp} sp",
+                                    text = "$previewFontSp sp",
                                     containerColor = sqlColors.warningContainer,
                                     contentColor = sqlColors.warning
                                 )
                             }
                             Slider(
-                                value = settings.editorFontSizeSp.toFloat(),
-                                onValueChange = { onEditorFontSizeChange(it.toInt()) },
+                                value = localFontSize,
+                                onValueChange = { localFontSize = it },
+                                onValueChangeFinished = {
+                                    val snapped = localFontSize.roundToInt().coerceIn(12, 20)
+                                    localFontSize = snapped.toFloat()
+                                    onEditorFontSizeChange(snapped)
+                                },
                                 valueRange = 12f..20f,
                                 steps = 7,
+                                interactionSource = sliderInteraction,
                                 colors = SliderDefaults.colors(
                                     thumbColor = MaterialTheme.colorScheme.primary,
                                     activeTrackColor = MaterialTheme.colorScheme.primary
-                                )
+                                ),
+                                modifier = Modifier.testTag("settings_font_slider")
                             )
                             Surface(
                                 shape = RoundedCornerShape(10.dp),
@@ -386,8 +420,8 @@ fun SettingsScreen(
                                         settings.syntaxHighlighting
                                     ),
                                     fontFamily = JetBrainsMonoFamily,
-                                    fontSize = settings.editorFontSizeSp.sp,
-                                    lineHeight = (settings.editorFontSizeSp + 6).sp,
+                                    fontSize = previewFontSp.sp,
+                                    lineHeight = (previewFontSp + 6).sp,
                                     color = sqlColors.syntaxDefault,
                                     modifier = Modifier.padding(12.dp)
                                 )
@@ -464,9 +498,8 @@ fun SettingsScreen(
             }
         }
 
-        // Motion & Interaction
         item(key = "motion_section") {
-            StaggeredEntrance(index = 3) {
+            StaggeredEntrance(index = 4) {
                 SettingsCard(
                     title = strings.settingsMotion,
                     icon = Icons.Filled.Animation
@@ -492,9 +525,8 @@ fun SettingsScreen(
             }
         }
 
-        // Security & Workspace Management
         item(key = "security_section") {
-            StaggeredEntrance(index = 4) {
+            StaggeredEntrance(index = 5) {
                 SettingsCard(
                     title = strings.settingsSecurity,
                     icon = Icons.Filled.Security
@@ -510,7 +542,6 @@ fun SettingsScreen(
 
                         HorizontalDivider(color = sqlColors.hairlineBorder)
 
-                        // Strictly equal-height single-line action buttons
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -571,9 +602,8 @@ fun SettingsScreen(
             }
         }
 
-        // About, Academic Identity & Clean External Links (aegisSoft always lowercase aegis!)
         item(key = "about_section") {
-            StaggeredEntrance(index = 5) {
+            StaggeredEntrance(index = 6) {
                 PrecisionSurfaceCard(
                     shape = RoundedCornerShape(20.dp),
                     showDotGrid = true,
@@ -583,7 +613,6 @@ fun SettingsScreen(
                         .testTag("about_project_card")
                 ) {
                     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                        // Brand header
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -612,7 +641,7 @@ fun SettingsScreen(
                                     overflow = TextOverflow.Ellipsis
                                 )
                                 Text(
-                                    text = "${strings.settingsTagline} • v0.1",
+                                    text = "${strings.settingsTagline} • v${BuildConfig.VERSION_NAME}",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 1,
@@ -621,7 +650,6 @@ fun SettingsScreen(
                             }
                         }
 
-                        // Balanced 3-column progress stats (replaces cramped single-line summary)
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -630,7 +658,7 @@ fun SettingsScreen(
                         ) {
                             AboutStatBox(
                                 value = "$completedLessonsCount/$totalLessonsCount",
-                                label = "Dersler",
+                                label = strings.settingsStatLessons,
                                 modifier = Modifier
                                     .weight(1f)
                                     .fillMaxHeight()
@@ -651,7 +679,6 @@ fun SettingsScreen(
                             )
                         }
 
-                        // Project details — deliberately free of any personal identity data
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(7.dp)
@@ -680,7 +707,7 @@ fun SettingsScreen(
                             ) {
                                 InfoKeyValueRow(label = strings.settingsProjectName, value = "SQLforEveryone")
                                 HorizontalDivider(color = sqlColors.hairlineBorder.copy(alpha = 0.6f))
-                                InfoKeyValueRow(label = strings.settingsVersion, value = "0.1.0", monospace = true)
+                                InfoKeyValueRow(label = strings.settingsVersion, value = BuildConfig.VERSION_NAME, monospace = true)
                                 HorizontalDivider(color = sqlColors.hairlineBorder.copy(alpha = 0.6f))
                                 InfoKeyValueRow(label = strings.settingsDatabase, value = strings.settingsDatabaseValue, monospace = true)
                                 HorizontalDivider(color = sqlColors.hairlineBorder.copy(alpha = 0.6f))
@@ -694,7 +721,6 @@ fun SettingsScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
 
-                        // Clean aegisSoft Website Card (lowercase aegis, zero raw URL shown)
                         ExternalLinkCard(
                             title = "aegisSoft",
                             subtitle = strings.settingsWebsiteSubtitle,
@@ -709,7 +735,6 @@ fun SettingsScreen(
                             }
                         )
 
-                        // Clean GitHub Action Card (zero raw URL shown)
                         ExternalLinkCard(
                             title = "GitHub — MrSpy00",
                             subtitle = strings.settingsGithubSubtitle,
@@ -737,7 +762,6 @@ private fun AboutStatBox(
     modifier: Modifier = Modifier
 ) {
     val sqlColors = LocalSqlColors.current
-    val noBrowserMessage = strings.settingsNoBrowser
     Surface(
         modifier = modifier,
         shape = RoundedCornerShape(12.dp),
@@ -887,7 +911,6 @@ private fun ExternalLinkCard(
     onClick: () -> Unit
 ) {
     val sqlColors = LocalSqlColors.current
-    val noBrowserMessage = strings.settingsNoBrowser
     PressScaleCard(
         onClick = onClick,
         hapticEnabled = hapticEnabled,

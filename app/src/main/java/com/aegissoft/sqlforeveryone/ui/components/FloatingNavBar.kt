@@ -3,6 +3,7 @@ package com.aegissoft.sqlforeveryone.ui.components
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -47,11 +48,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.aegissoft.sqlforeveryone.i18n.label
+import com.aegissoft.sqlforeveryone.i18n.strings
 import com.aegissoft.sqlforeveryone.ui.theme.LocalReducedMotion
 import com.aegissoft.sqlforeveryone.ui.theme.LocalSqlColors
 import com.aegissoft.sqlforeveryone.ui.theme.PlusJakartaSansFamily
-import com.aegissoft.sqlforeveryone.i18n.label
-import com.aegissoft.sqlforeveryone.i18n.strings
 import com.aegissoft.sqlforeveryone.viewmodel.AppTab
 
 data class FloatingDockItem(
@@ -62,7 +63,8 @@ data class FloatingDockItem(
 
 /**
  * Floating translucent pill bottom dock with critically-damped sliding active capsule,
- * bottom soft fade scrim, top specular edge, and explicit navigationBarsPadding().
+ * live pager-offset finger tracking, bottom soft fade scrim, top specular edge,
+ * and explicit navigationBarsPadding().
  */
 @Composable
 fun FloatingBottomDock(
@@ -70,13 +72,17 @@ fun FloatingBottomDock(
     selectedTab: AppTab,
     hapticEnabled: Boolean,
     onSelectTab: (AppTab) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    pagerPosition: Float? = null,
+    isPagerDragging: Boolean = false
 ) {
     val sqlColors = LocalSqlColors.current
     val reducedMotion = LocalReducedMotion.current
     val haptic = LocalHapticFeedback.current
     val strings = strings
     val selectedIndex = items.indexOfFirst { it.tab == selectedTab }.coerceAtLeast(0)
+    val effectivePosition = (pagerPosition ?: selectedIndex.toFloat())
+        .coerceIn(0f, (items.size - 1).coerceAtLeast(0).toFloat())
 
     Box(
         modifier = modifier
@@ -91,7 +97,7 @@ fun FloatingBottomDock(
                 )
             )
             .navigationBarsPadding()
-            .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 12.dp),
+            .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 10.dp),
         contentAlignment = Alignment.Center
     ) {
         Surface(
@@ -103,7 +109,7 @@ fun FloatingBottomDock(
             modifier = Modifier
                 .fillMaxWidth()
                 .widthIn(max = 460.dp)
-                .height(66.dp)
+                .height(62.dp)
         ) {
             BoxWithConstraints(
                 modifier = Modifier
@@ -120,8 +126,12 @@ fun FloatingBottomDock(
             ) {
                 val slotWidth = maxWidth / items.size.coerceAtLeast(1)
                 val pillOffset by animateDpAsState(
-                    targetValue = slotWidth * selectedIndex,
-                    animationSpec = if (reducedMotion) tween(90) else AppMotion.SoftSpringDp,
+                    targetValue = slotWidth * effectivePosition,
+                    animationSpec = when {
+                        isPagerDragging -> snap()
+                        reducedMotion -> tween(90)
+                        else -> AppMotion.SoftSpringDp
+                    },
                     label = "floating_dock_pill_offset"
                 )
 

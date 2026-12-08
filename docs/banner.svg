@@ -39,7 +39,7 @@
   <path d="M275 268 H1060" stroke="url(#hair)" stroke-width="1"/>
 
   <g font-family="'JetBrains Mono', Consolas, monospace" font-size="14" fill="#61796B" letter-spacing="1.1">
-    <text x="275" y="298">v0.1.0</text>
+    <text x="275" y="298">v0.0.1</text>
     <circle cx="352" cy="293" r="2.5" fill="#2C4438"/>
     <text x="372" y="298">ANDROID 7.0+</text>
     <circle cx="510" cy="293" r="2.5" fill="#2C4438"/>

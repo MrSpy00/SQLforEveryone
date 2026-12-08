@@ -1,9 +1,6 @@
 package com.aegissoft.sqlforeveryone.engine
 
 import com.aegissoft.sqlforeveryone.i18n.AppStrings
-import com.aegissoft.sqlforeveryone.i18n.EnStrings
-import com.aegissoft.sqlforeveryone.i18n.Language
-import com.aegissoft.sqlforeveryone.i18n.TrStrings
 
 /** Localized label/description pairs for the generator domain picker. */
 enum class GeneratorDomain(val defaultTablePrefix: String) {
@@ -30,12 +27,5 @@ enum class GeneratorDomain(val defaultTablePrefix: String) {
         SAGLIK -> strings.domainHealthDesc
         KURUMSAL -> strings.domainCorporateDesc
         OZEL -> strings.domainCustomDesc
-    }
-
-    companion object {
-        fun forLanguage(language: Language): AppStrings = when (language) {
-            Language.TURKISH -> TrStrings
-            Language.ENGLISH -> EnStrings
-        }
     }
 }

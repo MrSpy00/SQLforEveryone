@@ -48,10 +48,6 @@ class AppRepository(context: Context) {
     val sandboxEngine = SqlSandboxEngine(appContext)
     val autoDbGenerator = AutoDatabaseGenerator(sandboxEngine)
 
-    val lessons: List<LessonItem> = CurriculumLessonsData.lessons
-    val quizzes: List<TopicQuiz> = CurriculumPracticeData.quizzes
-    val challenges: List<SqlChallenge> = CurriculumPracticeData.challenges
-
     fun lessonsFor(language: Language): List<LessonItem> = when (language) {
         Language.TURKISH -> CurriculumLessonsData.lessons
         Language.ENGLISH -> CurriculumLessonsDataEn.lessons
@@ -168,16 +164,24 @@ class AppRepository(context: Context) {
         return result
     }
 
-    suspend fun loadSandboxTables(): List<TableSchemaInfo> = sandboxEngine.getAllTables()
-
-    suspend fun previewSandboxTable(tableName: String): SqlExecutionResult =
-        sandboxEngine.previewTable(tableName)
+    suspend fun loadSandboxTables(): List<TableSchemaInfo> {
+        val tables = sandboxEngine.getAllTables()
+        val existingNames = tables.map { it.name.lowercase(java.util.Locale.US) }.toSet()
+        val trackedNames = metaDao.getAllGeneratedTableNames()
+        trackedNames.forEach { tracked ->
+            if (tracked.lowercase(java.util.Locale.US) !in existingNames) {
+                metaDao.deleteGeneratedDatabase(tracked)
+            }
+        }
+        return tables
+    }
 
     fun buildGeneratorDefaultColumns(
         domain: GeneratorDomain,
         numericCount: Int,
-        textCount: Int
-    ): List<GeneratedColumnSpec> = autoDbGenerator.buildDefaultColumns(domain, numericCount, textCount)
+        textCount: Int,
+        language: Language = Language.TURKISH
+    ): List<GeneratedColumnSpec> = autoDbGenerator.buildDefaultColumns(domain, numericCount, textCount, language)
 
     suspend fun generateAutomaticDatabase(
         config: AutoDbGenerationConfig,
@@ -220,6 +224,10 @@ class AppRepository(context: Context) {
     }
 
     suspend fun clearQueryHistory() = metaDao.clearQueryHistory()
+
+    fun close() {
+        sandboxEngine.close()
+    }
 
     // Settings updates
     suspend fun setThemeMode(mode: ThemeMode) = settingsStore.setThemeMode(mode)

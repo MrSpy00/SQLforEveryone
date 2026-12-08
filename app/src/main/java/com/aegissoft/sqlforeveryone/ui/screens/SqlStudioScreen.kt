@@ -1,5 +1,6 @@
 package com.aegissoft.sqlforeveryone.ui.screens
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
@@ -30,11 +31,12 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.CleaningServices
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.PlayArrow
@@ -53,6 +55,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -60,33 +63,31 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import com.aegissoft.sqlforeveryone.i18n.AppStrings
-import com.aegissoft.sqlforeveryone.i18n.strings
 import com.aegissoft.sqlforeveryone.data.local.QueryHistoryEntity
 import com.aegissoft.sqlforeveryone.data.local.UserSettings
 import com.aegissoft.sqlforeveryone.engine.SqlExecutionResult
 import com.aegissoft.sqlforeveryone.engine.TableSchemaInfo
+import com.aegissoft.sqlforeveryone.i18n.AppStrings
+import com.aegissoft.sqlforeveryone.i18n.strings
 import com.aegissoft.sqlforeveryone.ui.components.AppMotion
-import com.aegissoft.sqlforeveryone.ui.components.CustomBrandIcons
 import com.aegissoft.sqlforeveryone.ui.components.PrecisionSurfaceCard
 import com.aegissoft.sqlforeveryone.ui.components.PulsingStatusDot
+import com.aegissoft.sqlforeveryone.ui.components.SqlCodeEditorBox
 import com.aegissoft.sqlforeveryone.ui.components.SqlDataTable
-import com.aegissoft.sqlforeveryone.ui.components.SqlSyntaxVisualTransformation
 import com.aegissoft.sqlforeveryone.ui.components.StatusPill
+import com.aegissoft.sqlforeveryone.ui.components.rememberScrollBottomPadding
 import com.aegissoft.sqlforeveryone.ui.theme.JetBrainsMonoFamily
 import com.aegissoft.sqlforeveryone.ui.theme.LocalSqlColors
 import com.aegissoft.sqlforeveryone.viewmodel.StudioUiState
 
-private val QUICK_SQL_TOKENS = listOf(
-    "SELECT", "FROM", "WHERE", "ORDER BY", "GROUP BY", "HAVING",
-    "INNER JOIN", "LEFT JOIN", "LIMIT", "COUNT(*)", "AVG()", "DESC", "AS", ";"
-)
+private val SAFE_IDENTIFIER_REGEX = Regex("^[a-zA-Z_][a-zA-Z0-9_]*$")
+
+private fun formatSqlIdentifier(name: String): String =
+    if (SAFE_IDENTIFIER_REGEX.matches(name)) name else "\"${name.replace("\"", "\"\"")}\""
 
 private fun quickSampleQueries(strings: AppStrings): List<Pair<String, String>> = listOf(
     strings.studioSampleStudents to "SELECT ad_soyad, bolum, not_ortalamasi\nFROM ogrenciler\nORDER BY not_ortalamasi DESC;",
@@ -100,7 +101,9 @@ fun SqlStudioScreen(
     state: StudioUiState,
     queryHistory: List<QueryHistoryEntity>,
     settings: UserSettings,
-    onSqlChange: (String) -> Unit,
+    hasFloatingDock: Boolean,
+    onSqlChange: (TextFieldValue) -> Unit,
+    onSetSqlText: (String) -> Unit,
     onAppendToken: (String) -> Unit,
     onExecute: () -> Unit,
     onConfirmDangerousQuery: () -> Unit,
@@ -110,11 +113,24 @@ fun SqlStudioScreen(
 ) {
     val sqlColors = LocalSqlColors.current
     val sampleQueries = quickSampleQueries(strings)
+    val listState = rememberLazyListState()
+    val bottomPadding = rememberScrollBottomPadding(hasFloatingDock)
     var showSchemaDrawer by remember { mutableStateOf(false) }
     var showHistoryDrawer by remember { mutableStateOf(false) }
 
-    val visualTransformation = remember(sqlColors, settings.syntaxHighlighting) {
-        SqlSyntaxVisualTransformation(sqlColors, settings.syntaxHighlighting)
+    LaunchedEffect(state.executionResult) {
+        if (state.executionResult != null) {
+            val info = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.key == "execution_output" }
+            val viewportEnd = listState.layoutInfo.viewportEndOffset
+            if (info == null || info.offset > viewportEnd - 220) {
+                listState.animateScrollToItem(index = 5)
+            }
+        }
+    }
+
+    BackHandler(enabled = showSchemaDrawer || showHistoryDrawer) {
+        showSchemaDrawer = false
+        showHistoryDrawer = false
     }
 
     if (state.pendingConfirmationWarning != null) {
@@ -149,13 +165,13 @@ fun SqlStudioScreen(
     }
 
     LazyColumn(
+        state = listState,
         modifier = modifier
             .fillMaxSize()
             .testTag("sql_studio_screen"),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 112.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = bottomPadding),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        // Top Workbench Header
         item(key = "studio_header") {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -240,7 +256,6 @@ fun SqlStudioScreen(
             }
         }
 
-        // Collapsible Live Schema Explorer
         item(key = "schema_drawer") {
             AnimatedVisibility(
                 visible = showSchemaDrawer,
@@ -250,16 +265,15 @@ fun SqlStudioScreen(
                 SchemaExplorerCard(
                     tables = state.tables,
                     onSelectTable = { tableName ->
-                        onSqlChange("SELECT * FROM $tableName LIMIT 30;")
+                        onSetSqlText("SELECT * FROM ${formatSqlIdentifier(tableName)} LIMIT 30;")
                         showSchemaDrawer = false
                         onExecute()
                     },
-                    onTapColumn = { colName -> onAppendToken(colName) }
+                    onTapColumn = { colName -> onAppendToken(formatSqlIdentifier(colName)) }
                 )
             }
         }
 
-        // Collapsible Query History Drawer
         item(key = "history_drawer") {
             AnimatedVisibility(
                 visible = showHistoryDrawer,
@@ -299,50 +313,79 @@ fun SqlStudioScreen(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         } else {
-                            queryHistory.take(8).forEach { entry ->
-                                Surface(
-                                    shape = RoundedCornerShape(10.dp),
-                                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
-                                    border = BorderStroke(1.dp, sqlColors.hairlineBorder),
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clip(RoundedCornerShape(10.dp))
-                                        .clickable {
-                                            onSqlChange(entry.sqlText)
-                                            showHistoryDrawer = false
-                                        }
-                                ) {
-                                    Column(
-                                        modifier = Modifier.padding(10.dp),
-                                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(max = 260.dp)
+                                    .verticalScroll(rememberScrollState()),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                queryHistory.forEach { entry ->
+                                    Surface(
+                                        shape = RoundedCornerShape(10.dp),
+                                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                                        border = BorderStroke(1.dp, sqlColors.hairlineBorder),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .clickable {
+                                                onSetSqlText(entry.sqlText)
+                                                showHistoryDrawer = false
+                                            }
                                     ) {
-                                        Text(
-                                            text = entry.sqlText.replace("\n", " "),
-                                            fontFamily = JetBrainsMonoFamily,
-                                            style = MaterialTheme.typography.bodySmall,
-                                            maxLines = 2,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
                                         Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.SpaceBetween
+                                            modifier = Modifier.padding(10.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                                         ) {
-                                            Text(
-                                                text = entry.summary,
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = if (entry.succeeded) sqlColors.success else MaterialTheme.colorScheme.error,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                                modifier = Modifier.weight(1f)
-                                            )
-                                            if (entry.executionMs > 0) {
-                                                Spacer(Modifier.width(8.dp))
+                                            Column(
+                                                modifier = Modifier.weight(1f),
+                                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                                            ) {
                                                 Text(
-                                                    text = "${entry.executionMs} ms",
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                    maxLines = 1,
-                                                    softWrap = false
+                                                    text = entry.sqlText.replace("\n", " "),
+                                                    fontFamily = JetBrainsMonoFamily,
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    maxLines = 2,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                                Row(
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    horizontalArrangement = Arrangement.SpaceBetween
+                                                ) {
+                                                    Text(
+                                                        text = entry.summary,
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = if (entry.succeeded) sqlColors.success else MaterialTheme.colorScheme.error,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis,
+                                                        modifier = Modifier.weight(1f)
+                                                    )
+                                                    if (entry.executionMs > 0) {
+                                                        Spacer(Modifier.width(8.dp))
+                                                        Text(
+                                                            text = "${entry.executionMs} ms",
+                                                            style = MaterialTheme.typography.labelSmall,
+                                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                            maxLines = 1,
+                                                            softWrap = false
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                            IconButton(
+                                                onClick = {
+                                                    onSetSqlText(entry.sqlText)
+                                                    showHistoryDrawer = false
+                                                    onExecute()
+                                                },
+                                                modifier = Modifier.size(36.dp)
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Filled.PlayArrow,
+                                                    contentDescription = strings.studioRunQuery,
+                                                    tint = MaterialTheme.colorScheme.primary,
+                                                    modifier = Modifier.size(18.dp)
                                                 )
                                             }
                                         }
@@ -355,7 +398,6 @@ fun SqlStudioScreen(
             }
         }
 
-        // Quick preset query pills
         item(key = "sample_presets") {
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(sampleQueries) { (label, sql) ->
@@ -366,7 +408,7 @@ fun SqlStudioScreen(
                         modifier = Modifier
                             .height(36.dp)
                             .clip(RoundedCornerShape(10.dp))
-                            .clickable { onSqlChange(sql) }
+                            .clickable { onSetSqlText(sql) }
                     ) {
                         Box(
                             contentAlignment = Alignment.Center,
@@ -385,164 +427,24 @@ fun SqlStudioScreen(
             }
         }
 
-        // IDE SQL Code Editor Surface
         item(key = "sql_editor_box") {
-            val lineCount = remember(state.sqlText) {
-                state.sqlText.count { it == '\n' } + 1
-            }.coerceAtLeast(4)
-
-            Surface(
-                shape = RoundedCornerShape(16.dp),
-                color = sqlColors.codeBackground,
-                border = BorderStroke(1.dp, sqlColors.strongBorder),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(sqlColors.codeGutterBg)
-                            .padding(horizontal = 12.dp, vertical = 7.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Icon(
-                                imageVector = CustomBrandIcons.DockTerminal,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Text(
-                                text = "query.sql",
-                                fontFamily = JetBrainsMonoFamily,
-                                style = MaterialTheme.typography.labelMedium,
-                                color = sqlColors.syntaxDefault,
-                                maxLines = 1,
-                                softWrap = false
-                            )
-                        }
-
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            if (settings.safeQueryGuard) {
-                                StatusPill(
-                                    text = strings.studioSafe,
-                                    containerColor = sqlColors.successContainer,
-                                    contentColor = sqlColors.success
-                                )
-                            }
-                            IconButton(
-                                onClick = { onSqlChange("") },
-                                modifier = Modifier
-                                    .size(36.dp)
-                                    .testTag("studio_clear_sql_btn")
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.CleaningServices,
-                                    contentDescription = strings.studioClearEditor,
-                                    tint = sqlColors.codeLineNumber,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                            }
-                        }
-                    }
-
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 148.dp)
-                            .padding(horizontal = 10.dp, vertical = 12.dp)
-                    ) {
-                        if (settings.showLineNumbers) {
-                            Column(
-                                modifier = Modifier.padding(end = 12.dp),
-                                horizontalAlignment = Alignment.End
-                            ) {
-                                for (line in 1..lineCount) {
-                                    Text(
-                                        text = line.toString(),
-                                        fontFamily = JetBrainsMonoFamily,
-                                        fontSize = settings.editorFontSizeSp.sp,
-                                        lineHeight = (settings.editorFontSizeSp + 7).sp,
-                                        color = sqlColors.codeLineNumber
-                                    )
-                                }
-                            }
-                        }
-
-                        Box(modifier = Modifier.weight(1f)) {
-                            if (state.sqlText.isEmpty()) {
-                                Text(
-                                    text = strings.studioPlaceholder,
-                                    fontFamily = JetBrainsMonoFamily,
-                                    fontSize = settings.editorFontSizeSp.sp,
-                                    color = sqlColors.codeLineNumber
-                                )
-                            }
-                            BasicTextField(
-                                value = state.sqlText,
-                                onValueChange = onSqlChange,
-                                textStyle = TextStyle(
-                                    fontFamily = JetBrainsMonoFamily,
-                                    fontSize = settings.editorFontSizeSp.sp,
-                                    lineHeight = (settings.editorFontSizeSp + 7).sp,
-                                    color = sqlColors.syntaxDefault
-                                ),
-                                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                                visualTransformation = visualTransformation,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .heightIn(min = 124.dp)
-                                    .testTag("studio_sql_input")
-                            )
-                        }
-                    }
-
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(1.dp)
-                            .background(sqlColors.hairlineBorder)
-                    )
-                    LazyRow(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(sqlColors.codeGutterBg)
-                            .padding(horizontal = 10.dp, vertical = 8.dp),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        items(QUICK_SQL_TOKENS) { token ->
-                            Surface(
-                                shape = RoundedCornerShape(7.dp),
-                                color = sqlColors.codeBackground,
-                                border = BorderStroke(1.dp, sqlColors.hairlineBorder),
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(7.dp))
-                                    .clickable { onAppendToken(token) }
-                            ) {
-                                Text(
-                                    text = token,
-                                    fontFamily = JetBrainsMonoFamily,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = sqlColors.syntaxKeyword,
-                                    maxLines = 1,
-                                    softWrap = false,
-                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp)
-                                )
-                            }
-                        }
-                    }
-                }
-            }
+            SqlCodeEditorBox(
+                value = state.sqlValue,
+                onValueChange = onSqlChange,
+                onInsertToken = onAppendToken,
+                title = "query.sql",
+                placeholder = strings.studioPlaceholder,
+                fontSizeSp = settings.editorFontSizeSp,
+                syntaxHighlighting = settings.syntaxHighlighting,
+                showLineNumbers = settings.showLineNumbers,
+                inputTestTag = "studio_sql_input",
+                showSafeBadge = settings.safeQueryGuard,
+                onClear = { onSetSqlText("") },
+                clearTestTag = "studio_clear_sql_btn",
+                minEditorHeight = 108.dp
+            )
         }
 
-        // Run CTA Row (strictly equal height & single-line text)
         item(key = "run_cta") {
             Row(
                 modifier = Modifier
@@ -600,12 +502,11 @@ fun SqlStudioScreen(
                         modifier = Modifier.size(17.dp)
                     )
                     Spacer(Modifier.width(6.dp))
-                    Text("Tablolar", maxLines = 1, softWrap = false)
+                    Text(strings.studioTablesButton, maxLines = 1, softWrap = false)
                 }
             }
         }
 
-        // Live Output Section
         item(key = "execution_output") {
             AnimatedContent(
                 targetState = state.executionResult,
@@ -778,7 +679,6 @@ private fun SchemaExplorerCard(
     onTapColumn: (String) -> Unit
 ) {
     val sqlColors = LocalSqlColors.current
-    val sampleQueries = quickSampleQueries(strings)
     PrecisionSurfaceCard(shape = RoundedCornerShape(16.dp), contentPadding = PaddingValues(14.dp)) {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(

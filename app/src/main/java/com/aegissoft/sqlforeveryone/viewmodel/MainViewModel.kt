@@ -1,6 +1,8 @@
 package com.aegissoft.sqlforeveryone.viewmodel
 
 import android.app.Application
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.aegissoft.sqlforeveryone.data.AppRepository
@@ -56,21 +58,36 @@ data class GeneratorUiState(
 )
 
 data class StudioUiState(
-    val sqlText: String = "SELECT ad_soyad, bolum, not_ortalamasi\nFROM ogrenciler\nORDER BY not_ortalamasi DESC;",
+    val sqlValue: TextFieldValue = TextFieldValue(
+        text = "SELECT ad_soyad, bolum, not_ortalamasi\nFROM ogrenciler\nORDER BY not_ortalamasi DESC;",
+        selection = TextRange(80)
+    ),
     val isExecuting: Boolean = false,
     val executionResult: SqlExecutionResult? = null,
     val pendingConfirmationWarning: String? = null,
     val tables: List<TableSchemaInfo> = emptyList()
+) {
+    val sqlText: String get() = sqlValue.text
+}
+
+data class QuizSessionState(
+    val quizId: String? = null,
+    val currentIndex: Int = 0,
+    val selectedOption: Int? = null,
+    val score: Int = 0,
+    val finished: Boolean = false
 )
 
 data class ChallengeSessionState(
     val challengeId: String? = null,
-    val userSql: String = "",
+    val userSqlValue: TextFieldValue = TextFieldValue(""),
     val isVerifying: Boolean = false,
     val verificationResult: ChallengeVerificationResult? = null,
     val showHint: Boolean = false,
     val showSolution: Boolean = false
-)
+) {
+    val userSql: String get() = userSqlValue.text
+}
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
 
@@ -79,9 +96,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _language = MutableStateFlow(Language.TURKISH)
     val language: StateFlow<Language> = _language.asStateFlow()
 
-    val lessons: List<LessonItem> get() = repository.lessonsFor(_language.value)
-    val quizzes: List<TopicQuiz> get() = repository.quizzesFor(_language.value)
-    val challenges: List<SqlChallenge> get() = repository.challengesFor(_language.value)
+    val lessons: StateFlow<List<LessonItem>> = _language
+        .map { repository.lessonsFor(it) }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, repository.lessonsFor(Language.TURKISH))
+
+    val quizzes: StateFlow<List<TopicQuiz>> = _language
+        .map { repository.quizzesFor(it) }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, repository.quizzesFor(Language.TURKISH))
+
+    val challenges: StateFlow<List<SqlChallenge>> = _language
+        .map { repository.challengesFor(it) }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, repository.challengesFor(Language.TURKISH))
 
     private val _strings = MutableStateFlow<AppStrings>(TrStrings)
     val strings: StateFlow<AppStrings> = _strings.asStateFlow()
@@ -121,8 +146,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _activeLessonId = MutableStateFlow<String?>(null)
     val activeLessonId: StateFlow<String?> = _activeLessonId.asStateFlow()
 
-    private val _activeQuizId = MutableStateFlow<String?>(null)
-    val activeQuizId: StateFlow<String?> = _activeQuizId.asStateFlow()
+    private val _practiceSection = MutableStateFlow(0)
+    val practiceSection: StateFlow<Int> = _practiceSection.asStateFlow()
+
+    private val _quizSession = MutableStateFlow(QuizSessionState())
+    val quizSession: StateFlow<QuizSessionState> = _quizSession.asStateFlow()
 
     private val _challengeState = MutableStateFlow(ChallengeSessionState())
     val challengeState: StateFlow<ChallengeSessionState> = _challengeState.asStateFlow()
@@ -135,12 +163,42 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _snackbarMessage = MutableStateFlow<String?>(null)
     val snackbarMessage: StateFlow<String?> = _snackbarMessage.asStateFlow()
+
     init {
         viewModelScope.launch {
             repository.settingsFlow.collect { s ->
-                if (_language.value != s.language) {
+                val oldLang = _language.value
+                if (oldLang != s.language) {
                     _language.value = s.language
                     _strings.value = stringsFor(s.language)
+                    // Only refresh column names that still match the previous language's default template
+                    // so user-customized column names survive language changes.
+                    _generatorState.update { state ->
+                        val oldDefaults = repository.buildGeneratorDefaultColumns(
+                            domain = state.domain,
+                            numericCount = state.numericCount,
+                            textCount = state.textCount,
+                            language = oldLang
+                        )
+                        val newDefaults = repository.buildGeneratorDefaultColumns(
+                            domain = state.domain,
+                            numericCount = state.numericCount,
+                            textCount = state.textCount,
+                            language = s.language
+                        )
+                        val mergedColumns = if (state.columns.size == newDefaults.size && oldDefaults.size == newDefaults.size) {
+                            state.columns.mapIndexed { idx, existing ->
+                                if (existing.name == oldDefaults[idx].name) {
+                                    existing.copy(name = newDefaults[idx].name)
+                                } else {
+                                    existing
+                                }
+                            }
+                        } else {
+                            newDefaults
+                        }
+                        state.copy(columns = mergedColumns)
+                    }
                 }
             }
         }
@@ -153,10 +211,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         refreshSandboxTables()
     }
 
-
     fun selectTab(tab: AppTab) {
-        _currentTab.value = tab
-        if (tab == AppTab.STUDIO || tab == AppTab.GENERATOR) {
+        if (_currentTab.value != tab) {
+            _currentTab.value = tab
+        }
+        if (tab == AppTab.STUDIO || tab == AppTab.GENERATOR || tab == AppTab.ACADEMY) {
             refreshSandboxTables()
         }
     }
@@ -188,24 +247,59 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun setPracticeSection(section: Int) {
+        _practiceSection.value = section.coerceIn(0, 1)
+    }
+
     fun openQuiz(quizId: String) {
-        _activeQuizId.value = quizId
+        _quizSession.value = QuizSessionState(quizId = quizId)
     }
 
     fun closeQuiz() {
-        _activeQuizId.value = null
+        _quizSession.value = QuizSessionState()
     }
 
-    fun recordQuizCompletion(quizId: String, score: Int, total: Int) {
-        viewModelScope.launch {
-            repository.recordQuizAttempt(quizId, score, total)
+    fun selectQuizOption(optionIndex: Int, correctIndex: Int) {
+        _quizSession.update { state ->
+            if (state.selectedOption != null) state
+            else state.copy(
+                selectedOption = optionIndex,
+                score = if (optionIndex == correctIndex) state.score + 1 else state.score
+            )
+        }
+    }
+
+    fun advanceQuizQuestion(totalQuestions: Int) {
+        val current = _quizSession.value
+        val quizId = current.quizId ?: return
+        if (current.currentIndex + 1 < totalQuestions) {
+            _quizSession.update {
+                it.copy(
+                    currentIndex = it.currentIndex + 1,
+                    selectedOption = null
+                )
+            }
+        } else if (!current.finished) {
+            _quizSession.update { it.copy(finished = true) }
+            viewModelScope.launch {
+                repository.recordQuizAttempt(quizId, current.score, totalQuestions)
+            }
+        }
+    }
+
+    fun retakeQuiz() {
+        _quizSession.update { state ->
+            QuizSessionState(quizId = state.quizId)
         }
     }
 
     fun openChallenge(challenge: SqlChallenge) {
         _challengeState.value = ChallengeSessionState(
             challengeId = challenge.id,
-            userSql = challenge.starterSql
+            userSqlValue = TextFieldValue(
+                text = challenge.starterSql,
+                selection = TextRange(challenge.starterSql.length)
+            )
         )
     }
 
@@ -213,8 +307,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _challengeState.value = ChallengeSessionState()
     }
 
-    fun updateChallengeSql(sql: String) {
-        _challengeState.update { it.copy(userSql = sql) }
+    fun updateChallengeSql(value: TextFieldValue) {
+        _challengeState.update { it.copy(userSqlValue = value) }
+    }
+
+    fun appendChallengeToken(token: String) {
+        _challengeState.update { current ->
+            current.copy(userSqlValue = insertTokenAtSelection(current.userSqlValue, token))
+        }
     }
 
     fun toggleChallengeHint() {
@@ -226,12 +326,19 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun applyChallengeReferenceSql(referenceSql: String) {
-        _challengeState.update { it.copy(userSql = referenceSql) }
+        _challengeState.update {
+            it.copy(
+                userSqlValue = TextFieldValue(
+                    text = referenceSql,
+                    selection = TextRange(referenceSql.length)
+                )
+            )
+        }
     }
 
     fun verifyActiveChallenge() {
         val id = _challengeState.value.challengeId ?: return
-        val challenge = challenges.find { it.id == id } ?: return
+        val challenge = challenges.value.find { it.id == id } ?: return
         val sql = _challengeState.value.userSql
         viewModelScope.launch {
             _challengeState.update { it.copy(isVerifying = true) }
@@ -250,22 +357,40 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     // --- Live SQL Studio ---
 
-    fun updateStudioSql(sql: String) {
-        _studioState.update { it.copy(sqlText = sql) }
+    fun updateStudioSql(value: TextFieldValue) {
+        _studioState.update { it.copy(sqlValue = value) }
+    }
+
+    fun setStudioSqlText(sql: String) {
+        _studioState.update {
+            it.copy(
+                sqlValue = TextFieldValue(
+                    text = sql,
+                    selection = TextRange(sql.length)
+                )
+            )
+        }
     }
 
     fun appendStudioToken(token: String) {
         _studioState.update { current ->
-            val prefix = if (current.sqlText.isNotEmpty() && !current.sqlText.last().isWhitespace()) " " else ""
-            current.copy(sqlText = current.sqlText + prefix + token)
+            current.copy(sqlValue = insertTokenAtSelection(current.sqlValue, token))
         }
     }
 
     fun openSqlInStudio(sql: String, autoExecute: Boolean = true) {
         _activeLessonId.value = null
-        _activeQuizId.value = null
+        _quizSession.value = QuizSessionState()
         _challengeState.value = ChallengeSessionState()
-        _studioState.update { it.copy(sqlText = sql, pendingConfirmationWarning = null) }
+        _studioState.update {
+            it.copy(
+                sqlValue = TextFieldValue(
+                    text = sql,
+                    selection = TextRange(sql.length)
+                ),
+                pendingConfirmationWarning = null
+            )
+        }
         _currentTab.value = AppTab.STUDIO
         if (autoExecute) {
             executeStudioQuery()
@@ -336,7 +461,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val newCols = repository.buildGeneratorDefaultColumns(
             domain = domain,
             numericCount = current.numericCount,
-            textCount = current.textCount
+            textCount = current.textCount,
+            language = _language.value
         )
         _generatorState.update {
             it.copy(
@@ -352,13 +478,24 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _generatorState.update { it.copy(tableName = name, validationError = null) }
     }
 
+    fun sanitizeGeneratorTableName() {
+        _generatorState.update { state ->
+            val sanitized = SqlSecurityGuard.sanitizeToIdentifier(
+                input = state.tableName,
+                fallback = state.domain.defaultTablePrefix
+            )
+            state.copy(tableName = sanitized, validationError = null)
+        }
+    }
+
     fun updateGeneratorNumericCount(count: Int) {
         val clamped = count.coerceIn(0, 12)
         val current = _generatorState.value
-        val newCols = repository.buildGeneratorDefaultColumns(
+        val newCols = mergeResizedColumns(
+            existing = current.columns,
             domain = current.domain,
-            numericCount = clamped,
-            textCount = current.textCount
+            newNumericCount = clamped,
+            newTextCount = current.textCount
         )
         _generatorState.update {
             it.copy(
@@ -372,10 +509,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun updateGeneratorTextCount(count: Int) {
         val clamped = count.coerceIn(0, 12)
         val current = _generatorState.value
-        val newCols = repository.buildGeneratorDefaultColumns(
+        val newCols = mergeResizedColumns(
+            existing = current.columns,
             domain = current.domain,
-            numericCount = current.numericCount,
-            textCount = clamped
+            newNumericCount = current.numericCount,
+            newTextCount = clamped
         )
         _generatorState.update {
             it.copy(
@@ -383,6 +521,31 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 columns = newCols,
                 validationError = null
             )
+        }
+    }
+
+    private fun mergeResizedColumns(
+        existing: List<GeneratedColumnSpec>,
+        domain: GeneratorDomain,
+        newNumericCount: Int,
+        newTextCount: Int
+    ): List<GeneratedColumnSpec> {
+        val defaults = repository.buildGeneratorDefaultColumns(
+            domain = domain,
+            numericCount = newNumericCount,
+            textCount = newTextCount,
+            language = _language.value
+        )
+        val existingNums = existing.filter { it.type.isNumeric }
+        val existingTexts = existing.filter { !it.type.isNumeric }
+        var nIdx = 0
+        var tIdx = 0
+        return defaults.map { def ->
+            if (def.type.isNumeric) {
+                existingNums.getOrNull(nIdx++) ?: def
+            } else {
+                existingTexts.getOrNull(tIdx++) ?: def
+            }
         }
     }
 
@@ -508,4 +671,46 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun consumeSnackbarMessage() {
         _snackbarMessage.value = null
     }
+
+    override fun onCleared() {
+        repository.close()
+        super.onCleared()
+    }
+}
+
+/**
+ * Inserts a SQL token at the active cursor/selection range with smart spacing and
+ * places the caret inside parentheses for aggregate helpers like `AVG()`.
+ */
+internal fun insertTokenAtSelection(current: TextFieldValue, token: String): TextFieldValue {
+    val text = current.text
+    val start = current.selection.start.coerceIn(0, text.length)
+    val end = current.selection.end.coerceIn(0, text.length)
+    val selStart = minOf(start, end)
+    val selEnd = maxOf(start, end)
+
+    val needsLeadingSpace = selStart > 0 &&
+        !text[selStart - 1].isWhitespace() &&
+        text[selStart - 1] != '(' &&
+        token != ";"
+    val needsTrailingSpace = selEnd < text.length &&
+        !text[selEnd].isWhitespace() &&
+        text[selEnd] != ';' &&
+        text[selEnd] != ')' &&
+        token != ";"
+
+    val prefix = if (needsLeadingSpace) " " else ""
+    val suffix = if (needsTrailingSpace) " " else ""
+    val inserted = prefix + token + suffix
+    val updatedText = text.substring(0, selStart) + inserted + text.substring(selEnd)
+
+    val cursorOffset = if (token.endsWith("()") && token != "COUNT(*)") {
+        selStart + prefix.length + token.length - 1
+    } else {
+        selStart + inserted.length
+    }
+    return TextFieldValue(
+        text = updatedText,
+        selection = TextRange(cursorOffset.coerceIn(0, updatedText.length))
+    )
 }

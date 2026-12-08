@@ -69,30 +69,33 @@ class AutoDatabaseGenerator(private val sandboxEngine: SqlSandboxEngine) {
     fun buildDefaultColumns(
         domain: GeneratorDomain,
         numericCount: Int,
-        textCount: Int
+        textCount: Int,
+        language: Language = Language.TURKISH
     ): List<GeneratedColumnSpec> {
         val safeNum = numericCount.coerceIn(0, 15)
         val safeText = textCount.coerceIn(0, 15)
         val numericTemplates = numericTemplatesFor(domain)
-        val textTemplates = textTemplatesFor(domain)
+        val textTemplates = textTemplatesFor(domain, language)
         val specs = mutableListOf<GeneratedColumnSpec>()
 
         for (i in 0 until safeNum) {
             val tpl = numericTemplates.getOrNull(i)
-            val name = tpl?.columnName ?: "sayisal_alan_${i + 1}"
+            val fallbackPrefix = if (language == Language.ENGLISH) "numeric_field" else "sayisal_alan"
+            val name = tpl?.columnName ?: "${fallbackPrefix}_${i + 1}"
             val type = tpl?.type ?: if (i % 3 == 1) SqlColumnType.REAL else SqlColumnType.INTEGER
             specs.add(GeneratedColumnSpec(name = name, type = type))
         }
         for (i in 0 until safeText) {
             val tpl = textTemplates.getOrNull(i)
-            val name = tpl?.columnName ?: "metin_alan_${i + 1}"
+            val fallbackPrefix = if (language == Language.ENGLISH) "text_field" else "metin_alan"
+            val name = tpl?.columnName ?: "${fallbackPrefix}_${i + 1}"
             specs.add(GeneratedColumnSpec(name = name, type = SqlColumnType.TEXT))
         }
         return specs
     }
 
     fun validateConfig(config: AutoDbGenerationConfig, strings: AppStrings = TrStrings): String? {
-        val tableError = SqlSecurityGuard.validateIdentifier(config.tableName)
+        val tableError = SqlSecurityGuard.validateIdentifier(config.tableName, strings)
         if (tableError != null) return strings.errInvalidTableName(tableError)
         if (config.tableName.lowercase(Locale.US) in SqlSandboxEngine.BUILT_IN_TABLES) {
             return strings.errBuiltinTable(config.tableName)
@@ -108,7 +111,7 @@ class AutoDatabaseGenerator(private val sandboxEngine: SqlSandboxEngine) {
         }
         val seen = mutableSetOf("id")
         for (col in config.columns) {
-            val err = SqlSecurityGuard.validateIdentifier(col.name)
+            val err = SqlSecurityGuard.validateIdentifier(col.name, strings)
             if (err != null) return strings.errInvalidColumn(col.name, err)
             val lower = col.name.lowercase(Locale.US)
             if (!seen.add(lower)) {
@@ -135,6 +138,7 @@ class AutoDatabaseGenerator(private val sandboxEngine: SqlSandboxEngine) {
         val contentValuesList = mutableListOf<ContentValues>()
         val sampleInsertLines = mutableListOf<String>()
 
+        // Post-increment already yields the 0-based template index for each column.
         var numericIdx = 0
         var textIdx = 0
         val columnTemplateIndex = config.columns.map { spec ->
@@ -168,7 +172,8 @@ class AutoDatabaseGenerator(private val sandboxEngine: SqlSandboxEngine) {
                         val base = tpl.values[(rowIdx + rng.nextInt(tpl.values.size)) % tpl.values.size]
                         if (config.rowCount > tpl.values.size && groupIdx == 0) "$base #${rowIdx + 1}" else base
                     } else {
-                        "Kayıt_${groupIdx + 1}_${rowIdx + 1}"
+                        val recordPrefix = if (strings.language == Language.ENGLISH) "Record" else "Kayıt"
+                        "${recordPrefix}_${groupIdx + 1}_${rowIdx + 1}"
                     }
                     cv.put(spec.name, value)
                     val escaped = value.replace("'", "''")
@@ -185,7 +190,14 @@ class AutoDatabaseGenerator(private val sandboxEngine: SqlSandboxEngine) {
         }
 
         if (config.rowCount > 5) {
-            sampleInsertLines.add("-- ... ve ${config.rowCount - 5} adet ek örnek kayıt daha otomatik olarak eklendi.")
+            val remaining = config.rowCount - 5
+            sampleInsertLines.add(
+                if (strings.language == Language.ENGLISH) {
+                    "-- ... and $remaining more sample rows added automatically."
+                } else {
+                    "-- ... ve $remaining adet ek örnek kayıt daha otomatik olarak eklendi."
+                }
+            )
         }
 
         return runCatching {
@@ -196,7 +208,7 @@ class AutoDatabaseGenerator(private val sandboxEngine: SqlSandboxEngine) {
                 replaceExisting = config.replaceExisting
             )
 
-            val previewResult = sandboxEngine.previewTable(config.tableName, limit = 50)
+            val previewResult = sandboxEngine.previewTable(config.tableName, limit = 50, strings = strings)
             val (headers, previewRows) = when (previewResult) {
                 is SqlExecutionResult.QueryResult -> previewResult.columns to previewResult.rows
                 else -> (listOf("id") + config.columns.map { it.name }) to emptyList()

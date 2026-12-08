@@ -1,18 +1,22 @@
 package com.aegissoft.sqlforeveryone.ui.screens
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateIntAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -26,16 +30,17 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AutoFixHigh
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.DeleteOutline
@@ -61,7 +66,10 @@ import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -75,11 +83,12 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.aegissoft.sqlforeveryone.i18n.strings
 import com.aegissoft.sqlforeveryone.data.local.GeneratedDatabaseEntity
 import com.aegissoft.sqlforeveryone.data.local.UserSettings
 import com.aegissoft.sqlforeveryone.engine.GeneratorDomain
 import com.aegissoft.sqlforeveryone.engine.SqlColumnType
+import com.aegissoft.sqlforeveryone.engine.SqlSecurityGuard
+import com.aegissoft.sqlforeveryone.i18n.strings
 import com.aegissoft.sqlforeveryone.ui.components.AppMotion
 import com.aegissoft.sqlforeveryone.ui.components.CustomBrandIcons
 import com.aegissoft.sqlforeveryone.ui.components.PrecisionSurfaceCard
@@ -87,9 +96,12 @@ import com.aegissoft.sqlforeveryone.ui.components.SqlCodeCard
 import com.aegissoft.sqlforeveryone.ui.components.SqlDataTable
 import com.aegissoft.sqlforeveryone.ui.components.StaggeredEntrance
 import com.aegissoft.sqlforeveryone.ui.components.StatusPill
+import com.aegissoft.sqlforeveryone.ui.components.rememberScrollBottomPadding
 import com.aegissoft.sqlforeveryone.ui.theme.JetBrainsMonoFamily
+import com.aegissoft.sqlforeveryone.ui.theme.LocalReducedMotion
 import com.aegissoft.sqlforeveryone.ui.theme.LocalSqlColors
 import com.aegissoft.sqlforeveryone.viewmodel.GeneratorUiState
+import kotlin.math.roundToInt
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -97,8 +109,10 @@ fun AutoDbGeneratorScreen(
     state: GeneratorUiState,
     savedDatabases: List<GeneratedDatabaseEntity>,
     settings: UserSettings,
+    hasFloatingDock: Boolean,
     onSelectDomain: (GeneratorDomain) -> Unit,
     onTableNameChange: (String) -> Unit,
+    onSanitizeTableName: () -> Unit,
     onNumericCountChange: (Int) -> Unit,
     onTextCountChange: (Int) -> Unit,
     onRowCountChange: (Int) -> Unit,
@@ -107,20 +121,49 @@ fun AutoDbGeneratorScreen(
     onGenerateClick: () -> Unit,
     onQueryInStudio: (String) -> Unit,
     onDeleteDatabase: (String) -> Unit,
+    onSliderDragStateChange: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val sqlColors = LocalSqlColors.current
+    val reducedMotion = LocalReducedMotion.current
+    val listState = rememberLazyListState()
+    val bottomPadding = rememberScrollBottomPadding(hasFloatingDock)
     var showColumnEditor by remember { mutableStateOf(false) }
     var resultPreviewTab by remember { mutableIntStateOf(0) }
 
+    BackHandler(enabled = showColumnEditor) {
+        showColumnEditor = false
+    }
+
+    val sliderInteraction = remember { MutableInteractionSource() }
+    val isSliderDragging by sliderInteraction.collectIsDraggedAsState()
+    LaunchedEffect(isSliderDragging) {
+        onSliderDragStateChange(isSliderDragging)
+    }
+    DisposableEffect(Unit) {
+        onDispose { onSliderDragStateChange(false) }
+    }
+
+    var sliderRawValue by remember { mutableFloatStateOf(state.rowCount.toFloat()) }
+    LaunchedEffect(state.rowCount) {
+        if (!isSliderDragging) {
+            sliderRawValue = state.rowCount.toFloat()
+        }
+    }
+
+    val tableNameError = remember(state.tableName) {
+        val trimmed = state.tableName.trim()
+        if (trimmed.isEmpty()) null else SqlSecurityGuard.validateIdentifier(trimmed)
+    }
+
     LazyColumn(
+        state = listState,
         modifier = modifier
             .fillMaxSize()
             .testTag("auto_db_generator_screen"),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 112.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = bottomPadding),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        // Header block
         item(key = "gen_header") {
             StaggeredEntrance(index = 0) {
                 Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -156,7 +199,6 @@ fun AutoDbGeneratorScreen(
             }
         }
 
-        // Domain preset chips
         item(key = "domain_selector") {
             StaggeredEntrance(index = 1) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -215,7 +257,6 @@ fun AutoDbGeneratorScreen(
             }
         }
 
-        // Primary Numeric & Text Field Count Controls (Strictly equal-height aligned)
         item(key = "field_counters") {
             StaggeredEntrance(index = 2) {
                 PrecisionSurfaceCard(
@@ -224,22 +265,71 @@ fun AutoDbGeneratorScreen(
                     contentPadding = PaddingValues(16.dp)
                 ) {
                     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                        OutlinedTextField(
-                            value = state.tableName,
-                            onValueChange = onTableNameChange,
-                            label = { Text(strings.generatorTableNameLabel) },
-                            placeholder = { Text("ornek_tablo") },
-                            singleLine = true,
-                            textStyle = MaterialTheme.typography.bodyLarge.copy(fontFamily = JetBrainsMonoFamily),
-                            shape = RoundedCornerShape(12.dp),
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = MaterialTheme.colorScheme.primary,
-                                unfocusedBorderColor = sqlColors.hairlineBorder
-                            ),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("generator_table_name_input")
-                        )
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            OutlinedTextField(
+                                value = state.tableName,
+                                onValueChange = onTableNameChange,
+                                label = { Text(strings.generatorTableNameLabel) },
+                                placeholder = { Text(strings.generatorTablePlaceholder) },
+                                singleLine = true,
+                                isError = tableNameError != null,
+                                trailingIcon = if (tableNameError != null) {
+                                    {
+                                        IconButton(onClick = onSanitizeTableName) {
+                                            Icon(
+                                                imageVector = Icons.Filled.AutoFixHigh,
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.primary
+                                            )
+                                        }
+                                    }
+                                } else null,
+                                textStyle = MaterialTheme.typography.bodyLarge.copy(fontFamily = JetBrainsMonoFamily),
+                                shape = RoundedCornerShape(12.dp),
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedBorderColor = MaterialTheme.colorScheme.primary,
+                                    unfocusedBorderColor = sqlColors.hairlineBorder
+                                ),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("generator_table_name_input")
+                            )
+                            if (tableNameError != null) {
+                                val sanitizedPreview = remember(state.tableName, state.domain) {
+                                    SqlSecurityGuard.sanitizeToIdentifier(
+                                        state.tableName,
+                                        state.domain.defaultTablePrefix
+                                    )
+                                }
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = SqlSecurityGuard.validateIdentifier(state.tableName.trim(), strings).orEmpty(),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.error,
+                                        modifier = Modifier.weight(1f).padding(end = 8.dp)
+                                    )
+                                    Surface(
+                                        shape = RoundedCornerShape(8.dp),
+                                        color = MaterialTheme.colorScheme.primaryContainer,
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .clickable(onClick = onSanitizeTableName)
+                                    ) {
+                                        Text(
+                                            text = "→ $sanitizedPreview",
+                                            fontFamily = JetBrainsMonoFamily,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
 
                         Row(
                             modifier = Modifier
@@ -277,7 +367,6 @@ fun AutoDbGeneratorScreen(
                             )
                         }
 
-                        // Sample Row Count Slider
                         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -292,16 +381,28 @@ fun AutoDbGeneratorScreen(
                                     softWrap = false
                                 )
                                 StatusPill(
-                                    text = strings.generatorRowCountLabel(state.rowCount),
+                                    text = strings.generatorRowCountLabel(sliderRawValue.roundToInt()),
                                     containerColor = sqlColors.warningContainer,
                                     contentColor = sqlColors.warning
                                 )
                             }
                             Slider(
-                                value = state.rowCount.toFloat(),
-                                onValueChange = { onRowCountChange(it.toInt()) },
+                                value = sliderRawValue,
+                                onValueChange = { raw ->
+                                    val snapped = ((raw / 5f).roundToInt() * 5).coerceIn(5, 100)
+                                    sliderRawValue = raw
+                                    if (snapped != state.rowCount) {
+                                        onRowCountChange(snapped)
+                                    }
+                                },
+                                onValueChangeFinished = {
+                                    val snapped = ((sliderRawValue / 5f).roundToInt() * 5).coerceIn(5, 100)
+                                    sliderRawValue = snapped.toFloat()
+                                    onRowCountChange(snapped)
+                                },
                                 valueRange = 5f..100f,
                                 steps = 18,
+                                interactionSource = sliderInteraction,
                                 colors = SliderDefaults.colors(
                                     thumbColor = MaterialTheme.colorScheme.primary,
                                     activeTrackColor = MaterialTheme.colorScheme.primary
@@ -314,15 +415,9 @@ fun AutoDbGeneratorScreen(
             }
         }
 
-        // Live Schema Blueprint Card + Optional Column Editor
         item(key = "schema_blueprint") {
             StaggeredEntrance(index = 3) {
-                PrecisionSurfaceCard(
-                    shape = RoundedCornerShape(16.dp),
-                    modifier = Modifier.animateContentSize(
-                        animationSpec = tween(260, easing = AppMotion.SmoothEaseOut)
-                    )
-                ) {
+                PrecisionSurfaceCard(shape = RoundedCornerShape(16.dp)) {
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -412,6 +507,7 @@ fun AutoDbGeneratorScreen(
                                 verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 state.columns.forEachIndexed { idx, col ->
+                                    val colError = SqlSecurityGuard.validateIdentifier(col.name) != null
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
                                         verticalAlignment = Alignment.CenterVertically,
@@ -422,6 +518,7 @@ fun AutoDbGeneratorScreen(
                                             onValueChange = { onColumnNameChange(idx, it) },
                                             label = { Text(strings.generatorFieldLabel(idx + 1, col.type.sqlName)) },
                                             singleLine = true,
+                                            isError = colError,
                                             textStyle = MaterialTheme.typography.bodyMedium.copy(
                                                 fontFamily = JetBrainsMonoFamily
                                             ),
@@ -452,7 +549,6 @@ fun AutoDbGeneratorScreen(
             }
         }
 
-        // Validation error alert
         if (state.validationError != null) {
             item(key = "gen_error") {
                 Surface(
@@ -481,7 +577,6 @@ fun AutoDbGeneratorScreen(
             }
         }
 
-        // Crisp Single-Line Primary Generate CTA
         item(key = "generate_cta") {
             Button(
                 onClick = onGenerateClick,
@@ -526,10 +621,9 @@ fun AutoDbGeneratorScreen(
             }
         }
 
-        // Freshly Generated Result Inspector
         val generated = state.lastResult
         if (generated != null) {
-            item(key = "gen_result_${generated.tableName}_${generated.executionTimeMs}") {
+            item(key = "gen_result") {
                 PrecisionSurfaceCard(
                     shape = RoundedCornerShape(18.dp),
                     borderColor = sqlColors.success.copy(alpha = 0.5f),
@@ -595,7 +689,7 @@ fun AutoDbGeneratorScreen(
                                     .fillMaxHeight()
                             )
                             SegmentPill(
-                                label = "SQL Kodu",
+                                label = strings.generatorSqlCode,
                                 icon = Icons.Filled.Code,
                                 selected = resultPreviewTab == 1,
                                 onClick = { resultPreviewTab = 1 },
@@ -608,7 +702,17 @@ fun AutoDbGeneratorScreen(
                         AnimatedContent(
                             targetState = resultPreviewTab,
                             transitionSpec = {
-                                fadeIn(tween(200, easing = AppMotion.SmoothEaseOut)) togetherWith fadeOut(tween(140))
+                                if (reducedMotion) {
+                                    fadeIn(tween(120)) togetherWith fadeOut(tween(100))
+                                } else {
+                                    val forward = targetState > initialState
+                                    (slideInHorizontally(tween(240, easing = AppMotion.SmoothEaseOut)) {
+                                        if (forward) it / 5 else -it / 5
+                                    } + fadeIn(tween(200))) togetherWith
+                                        (slideOutHorizontally(tween(180, easing = AppMotion.SmoothEaseOut)) {
+                                            if (forward) -it / 6 else it / 6
+                                        } + fadeOut(tween(140)))
+                                }
                             },
                             label = "gen_preview_tab"
                         ) { tab ->
@@ -616,7 +720,7 @@ fun AutoDbGeneratorScreen(
                                 SqlDataTable(
                                     columns = generated.previewHeaders,
                                     rows = generated.previewRows,
-                                    maxVisibleRows = 25
+                                    maxVisibleRows = 50
                                 )
                             } else {
                                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -665,7 +769,6 @@ fun AutoDbGeneratorScreen(
             }
         }
 
-        // Catalog of Previously Generated Tables
         if (savedDatabases.isNotEmpty()) {
             item(key = "saved_dbs_header") {
                 Row(

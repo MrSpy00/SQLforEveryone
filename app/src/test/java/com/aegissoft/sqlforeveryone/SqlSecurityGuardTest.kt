@@ -1,6 +1,7 @@
 package com.aegissoft.sqlforeveryone
 
 import com.aegissoft.sqlforeveryone.engine.SqlSecurityGuard
+import com.aegissoft.sqlforeveryone.i18n.EnStrings
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -102,5 +103,45 @@ class SqlSecurityGuardTest {
         val decision = SqlSecurityGuard.inspectQuery("   ", true)
         assertTrue(decision is SqlSecurityGuard.GuardDecision.Blocked)
         assertFalse(decision is SqlSecurityGuard.GuardDecision.Allowed)
+    }
+
+    @Test
+    fun multiStatementWithSafePragmaIsAllowed() {
+        val decision = SqlSecurityGuard.inspectQuery(
+            "CREATE TABLE IF NOT EXISTS test_tbl (id INTEGER PRIMARY KEY); PRAGMA table_info(test_tbl);",
+            safeModeEnabled = true
+        )
+        assertTrue(decision is SqlSecurityGuard.GuardDecision.Allowed)
+    }
+
+    @Test
+    fun multiStatementWithUnsafePragmaIsBlocked() {
+        val decision = SqlSecurityGuard.inspectQuery(
+            "SELECT * FROM ogrenciler; PRAGMA journal_mode = DELETE;",
+            safeModeEnabled = true
+        )
+        assertTrue(decision is SqlSecurityGuard.GuardDecision.Blocked)
+    }
+
+    @Test
+    fun safeModeCannotBeBypassedByWhereInAnotherStatement() {
+        val unscopedDeleteAfterWhere = SqlSecurityGuard.inspectQuery(
+            "SELECT * FROM ogrenciler WHERE id = 1; DELETE FROM ogrenciler;",
+            safeModeEnabled = true
+        )
+        assertTrue(unscopedDeleteAfterWhere is SqlSecurityGuard.GuardDecision.RequiresConfirmation)
+
+        val unscopedUpdateAfterWhere = SqlSecurityGuard.inspectQuery(
+            "UPDATE urunler SET fiyat = 1 WHERE id = 1; UPDATE urunler SET fiyat = 0;",
+            safeModeEnabled = true
+        )
+        assertTrue(unscopedUpdateAfterWhere is SqlSecurityGuard.GuardDecision.RequiresConfirmation)
+    }
+
+    @Test
+    fun identifierValidationSupportsEnglishLocalization() {
+        val reservedMsg = SqlSecurityGuard.validateIdentifier("SELECT", EnStrings)
+        assertNotNull(reservedMsg)
+        assertTrue(reservedMsg!!.contains("reserved", ignoreCase = true))
     }
 }

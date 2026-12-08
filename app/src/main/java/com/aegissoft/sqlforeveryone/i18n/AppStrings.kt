@@ -36,6 +36,7 @@ interface AppStrings {
     val academySubtitle: String
     val academyActiveTables: String
     val academyChallenges: String
+    val academyEngine: String
     val academyQuickGenerator: String
     val academyQuickEditor: String
     val academySearchPlaceholder: String
@@ -64,6 +65,7 @@ interface AppStrings {
     val generatorSubtitle: String
     val generatorDomainTemplate: String
     val generatorTableNameLabel: String
+    val generatorTablePlaceholder: String
     val generatorNumericField: String
     val generatorTextField: String
     val generatorSampleRows: String
@@ -73,6 +75,7 @@ interface AppStrings {
     val generatorTypeHint: String
     val generatorCreating: String
     val generatorPreviewData: String
+    val generatorSqlCode: String
     val generatorCreateTableSchema: String
     val generatorSampleInserts: String
     val generatorQueryInStudio: String
@@ -125,6 +128,8 @@ interface AppStrings {
     fun practiceScoreSummary(score: Int, total: Int): String
     fun practiceReflectBadge(score: Int, total: Int): String
     fun practiceChallengeTitle(number: Int): String
+    fun practiceTableTag(table: String): String
+    fun practiceSolutionFile(number: Int): String
     fun practiceHintLine(hint: String): String
     fun practiceYourOutput(rows: Int): String
 
@@ -142,6 +147,7 @@ interface AppStrings {
     val studioPlaceholder: String
     val studioRunning: String
     val studioRunQuery: String
+    val studioTablesButton: String
     val studioResultReady: String
     val studioResultReadyBody: String
     val studioActiveSchemas: String
@@ -209,6 +215,7 @@ interface AppStrings {
     val settingsNoBrowser: String
     val settingsAppIconDescription: String
     val settingsTagline: String
+    val settingsStatLessons: String
     val settingsStatChallenges: String
     val settingsStatGenerated: String
     fun settingsOpenLink(title: String): String

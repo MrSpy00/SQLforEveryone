@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/MrSpy00/SQLforEveryone/releases"><img alt="Version" src="https://img.shields.io/badge/version-0.1.0-4ADE80?style=flat-square"></a>
+  <a href="https://github.com/MrSpy00/SQLforEveryone/releases"><img alt="Version" src="https://img.shields.io/badge/version-0.0.1-4ADE80?style=flat-square"></a>
   <img alt="Android" src="https://img.shields.io/badge/Android-7.0%2B%20(API%2024)-3DDC84?style=flat-square&logo=android&logoColor=white">
   <img alt="Kotlin" src="https://img.shields.io/badge/Kotlin-Compose-7F52FF?style=flat-square&logo=kotlin&logoColor=white">
   <img alt="Offline" src="https://img.shields.io/badge/network-not%20required-22C55E?style=flat-square">
@@ -86,8 +86,15 @@ Release signing reads `keystore.properties` (git-ignored) or the `KEYSTORE_PATH`
 gradlew.bat testDebugUnitTest
 ```
 
-Nine unit tests cover the `SqlSecurityGuard` boundary: sandbox escape blocking, destructive-query
-confirmation, string-literal bypass resistance, identifier validation, and query length limits.
+Twenty-three unit and Robolectric integration tests cover the `SqlSecurityGuard` boundary, the
+sandbox engine, and core UI navigation: sandbox escape blocking, destructive-query confirmation,
+string-literal bypass resistance, identifier validation, query length limits, comment-tolerant
+statement splitting, curriculum/challenge SQL execution, automatic table generation, and tab
+navigation.
+
+Note: Robolectric needs a JDK 17–22 toolchain. On newer JDKs its native SQLite runtime fails to
+load; the unit-test JVM locale is pinned to `en_US` because the Turkish locale breaks native
+library name resolution on Windows.
 
 ### Tech
 
@@ -164,8 +171,15 @@ derlemesi imzasız üretilir.
 gradlew.bat testDebugUnitTest
 ```
 
-Dokuz birim testi `SqlSecurityGuard` sınırını kapsar: sandbox kaçış komutlarının engellenmesi, yıkıcı
-sorgu onay akışı, string-literal ile atlatma direnci, tanımlayıcı doğrulaması ve sorgu uzunluğu sınırları.
+Yirmi üç birim ve Robolectric entegrasyon testi `SqlSecurityGuard` sınırını, sandbox motorunu ve temel
+arayüz gezinmesini kapsar: sandbox kaçış komutlarının engellenmesi, yıkıcı sorgu onay akışı,
+string-literal ile atlatma direnci, tanımlayıcı doğrulaması, sorgu uzunluğu sınırları, yorum
+toleranslı ifade ayrıştırma, müfredat/görev SQL'lerinin çalıştırılması, otomatik tablo üreteci ve
+sekme gezinmesi.
+
+Not: Robolectric için JDK 17–22 gerekir; daha yeni JDK'larda yerel SQLite çalışma zamanı yüklenmez.
+Birim test JVM yereli `en_US` olarak sabitlenmiştir (Türkçe yerel ayarı Windows'ta yerel kütüphane
+adı çözümlemesini bozar).
 
 ### Teknoloji
 
