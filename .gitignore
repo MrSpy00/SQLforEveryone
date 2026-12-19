@@ -34,3 +34,11 @@ replay_pid*.log
 
 # Release artifacts handed to GitHub Releases
 dist/
+
+# Added by repository hygiene pass
+__pycache__/
+*.pyc
+node_modules/
+coverage/
+Thumbs.db
+.vscode/
